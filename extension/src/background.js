@@ -8,15 +8,17 @@ const PAGE_MENU = [
   { id: 'restore', title: '恢复' },
 ];
 
-async function runTestConnection() {
+async function engineWithSettings() {
   const settings = await loadSettings();
-  const engine = createEngine({ ...settings, fetch: globalThis.fetch.bind(globalThis) });
-  return testConnection({ settings, engine });
+  return { settings, engine: createEngine({ ...settings, fetch: globalThis.fetch.bind(globalThis) }) };
+}
+
+async function runTestConnection() {
+  return testConnection(await engineWithSettings());
 }
 
 async function runTranslate({ texts, targetLanguage }) {
-  const settings = await loadSettings();
-  const engine = createEngine({ ...settings, fetch: globalThis.fetch.bind(globalThis) });
+  const { engine } = await engineWithSettings();
   try {
     return { ok: true, translations: await engine.translate(texts, targetLanguage) };
   } catch (error) {
@@ -25,19 +27,18 @@ async function runTranslate({ texts, targetLanguage }) {
   }
 }
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message?.type !== 'test-connection' || sender.id !== chrome.runtime.id) return false;
-  runTestConnection().then(sendResponse, (error) => {
-    sendResponse({ ok: false, message: '测试连接时扩展内部出错，详情见后台日志。' });
-    throw error;
-  });
-  return true;
-});
+// 消息类型 → 处理函数，以及扩展内部出错时回给对方的一句话
+const MESSAGE_HANDLERS = new Map([
+  ['test-connection', [runTestConnection, { ok: false, message: '测试连接时扩展内部出错，详情见后台日志。' }]],
+  ['translate', [runTranslate, { ok: false, kind: 'internal', message: '翻译时扩展内部出错，详情见后台日志。' }]],
+]);
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message?.type !== 'translate' || sender.id !== chrome.runtime.id) return false;
-  runTranslate(message).then(sendResponse, (error) => {
-    sendResponse({ ok: false, kind: 'internal', message: '翻译时扩展内部出错，详情见后台日志。' });
+  const handler = MESSAGE_HANDLERS.get(message?.type);
+  if (!handler || sender.id !== chrome.runtime.id) return false;
+  const [run, internalFailure] = handler;
+  run(message).then(sendResponse, (error) => {
+    sendResponse(internalFailure);
     throw error;
   });
   return true;
