@@ -25,6 +25,7 @@
     {
       "resources": [
         "src/content/page.js",
+        "src/content/page.css",
         "src/content/input.js",
         "src/content/engine-proxy.js",
         "src/core/page-session.js",

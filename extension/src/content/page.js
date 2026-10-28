@@ -14,6 +14,11 @@ const IGNORED_TEXT = `script, style, noscript, template, button, textarea, selec
 const SKIPPED_BLOCK = 'pre, code, form';
 // 在这些元素里面的 header / footer 只是文章自己的页眉页脚，算正文
 const SECTIONING = 'article, aside, main, nav, section, [role="main"]';
+const OBSERVED = { childList: true, subtree: true };
+
+// 内容脚本的 CSS 进不了 shadow root，走进开放的组件时把同一份样式挂进去
+const componentStyles = new CSSStyleSheet();
+componentStyles.replaceSync(await (await fetch(chrome.runtime.getURL('src/content/page.css'))).text());
 
 // 只读暂停列表，密钥不进内容脚本（ADR 0001）。
 let pausedHosts = DEFAULT_SETTINGS.pausedHosts;
@@ -39,9 +44,10 @@ let nextBlockId = 0;
 let observer = null;
 let laterLanguage = null;
 
+// 块不跨出组件：走到 shadow root 里最外层的元素就停
 function blockContainer(element) {
   let current = element;
-  while (current !== document.body) {
+  while (current !== document.body && current.parentElement) {
     const { display } = getComputedStyle(current);
     if (!display.startsWith('inline') && display !== 'contents') return current;
     current = current.parentElement;
@@ -49,17 +55,26 @@ function blockContainer(element) {
   return current;
 }
 
+// closest() 停在 shadow root 边界；范围规则要连同组件宿主在页面上的位置一起看
+function closestAcross(element, selector) {
+  for (let current = element; current; current = current.getRootNode().host) {
+    const match = current.closest(selector);
+    if (match) return match;
+  }
+  return null;
+}
+
 function isPageLevel(landmark) {
-  return landmark.hasAttribute('role') || !landmark.parentElement.closest(SECTIONING);
+  return landmark.hasAttribute('role') || !closestAcross(landmark.parentElement ?? landmark.getRootNode().host, SECTIONING);
 }
 
 function regionOf(container) {
-  if (container.closest(SKIPPED_BLOCK)) return 'skip';
-  if (container.closest('nav, [role="navigation"]')) return 'nav';
-  if (container.closest('aside, [role="complementary"]')) return 'sidebar';
-  const header = container.closest('header, [role="banner"]');
+  if (closestAcross(container, SKIPPED_BLOCK)) return 'skip';
+  if (closestAcross(container, 'nav, [role="navigation"]')) return 'nav';
+  if (closestAcross(container, 'aside, [role="complementary"]')) return 'sidebar';
+  const header = closestAcross(container, 'header, [role="banner"]');
   if (header && isPageLevel(header)) return 'header';
-  const footer = container.closest('footer, [role="contentinfo"]');
+  const footer = closestAcross(container, 'footer, [role="contentinfo"]');
   if (footer && isPageLevel(footer)) return 'footer';
   return 'body';
 }
@@ -73,14 +88,7 @@ function idOf(container) {
 // root 必须是一个文本块的容器（或 body），否则会漏掉这个块在 root 外面的文字。
 function collectBlocks(root = document.body) {
   const textByContainer = new Map();
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const parent = node.parentElement;
-    if (parent.isContentEditable || parent.closest(IGNORED_TEXT)) continue;
-    const container = blockContainer(parent);
-    if (!textByContainer.has(container)) textByContainer.set(container, []);
-    textByContainer.get(container).push(node);
-  }
+  gatherText(root, textByContainer);
 
   const blocks = [];
   for (const [container, textNodes] of textByContainer) {
@@ -91,6 +99,33 @@ function collectBlocks(root = document.body) {
     blocks.push({ id, text, region: regionOf(container) });
   }
   return blocks;
+}
+
+// 开放的组件（element.shadowRoot）走进去；封闭的拿不到 shadowRoot，自然放过。
+// 直接挂在 shadow root 下、没有父元素的文字没有地方插译文，不算文本块。
+function gatherText(root, textByContainer) {
+  if (root.shadowRoot) enterComponent(root.shadowRoot, textByContainer);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      if (node.shadowRoot) enterComponent(node.shadowRoot, textByContainer);
+      continue;
+    }
+    const parent = node.parentElement;
+    if (!parent || parent.isContentEditable || closestAcross(parent, IGNORED_TEXT)) continue;
+    const container = blockContainer(parent);
+    if (!textByContainer.has(container)) textByContainer.set(container, []);
+    textByContainer.get(container).push(node);
+  }
+}
+
+// 切块只在翻译动作里发生，那时观察已经开始；组件里后来出现的块也要看得到
+function enterComponent(shadowRoot, textByContainer) {
+  if (!shadowRoot.adoptedStyleSheets.includes(componentStyles)) {
+    shadowRoot.adoptedStyleSheets = [...shadowRoot.adoptedStyleSheets, componentStyles];
+  }
+  observer?.observe(shadowRoot, OBSERVED);
+  gatherText(shadowRoot, textByContainer);
 }
 
 // 块里装着这个文字节点的那个直接子节点
@@ -178,7 +213,7 @@ function watchLaterBlocks(targetLanguage) {
   laterLanguage = targetLanguage;
   if (observer) return;
   observer = new MutationObserver(onNodesAdded);
-  observer.observe(document.body, { childList: true, subtree: true });
+  observer.observe(document.body, OBSERVED);
 }
 
 const ACTIONS = {

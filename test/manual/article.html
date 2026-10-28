@@ -39,8 +39,16 @@ fox.jump(dog);</code></pre>
         <div contenteditable="true">An editable draft that must not change.</div>
         <p>12</p>
         <button type="button" id="append-paragraph">Append a paragraph</button>
+        <!-- 开放的组件：里面的段落要被译；按钮在组件里后来追加一段，网页翻译开着时也要被译 -->
+        <open-fox-fact></open-fox-fact>
+        <!-- 封闭的组件：里面的段落不被译 -->
+        <closed-fox-fact></closed-fox-fact>
       </article>
-      <aside><p>Most read this week: ten facts about dogs</p></aside>
+      <aside>
+        <p>Most read this week: ten facts about dogs</p>
+        <!-- 侧栏里的开放组件：正文翻译跳过，整页翻译才译 -->
+        <open-sidebar-note></open-sidebar-note>
+      </aside>
     </main>
     <footer><p>All rights reserved. Contact us for licensing.</p></footer>
     <script>
@@ -51,6 +59,46 @@ fox.jump(dog);</code></pre>
         paragraph.textContent = `Appended paragraph ${appended}: foxes often return to the same field at dusk.`;
         event.target.before(paragraph);
       });
+
+      customElements.define(
+        'open-fox-fact',
+        class extends HTMLElement {
+          constructor() {
+            super();
+            const root = this.attachShadow({ mode: 'open' });
+            root.innerHTML = `
+              <p>Inside an open component: foxes can hear a watch ticking forty yards away.</p>
+              <button type="button">Append inside the open component</button>`;
+            let appendedInside = 0;
+            root.querySelector('button').addEventListener('click', (event) => {
+              appendedInside += 1;
+              const paragraph = document.createElement('p');
+              paragraph.textContent = `Appended inside the open component ${appendedInside}: foxes hunt mostly at night.`;
+              event.target.before(paragraph);
+            });
+          }
+        },
+      );
+      customElements.define(
+        'closed-fox-fact',
+        class extends HTMLElement {
+          constructor() {
+            super();
+            this.attachShadow({ mode: 'closed' }).innerHTML =
+              '<p>Inside a closed component: this sentence must stay untranslated.</p>';
+          }
+        },
+      );
+      customElements.define(
+        'open-sidebar-note',
+        class extends HTMLElement {
+          constructor() {
+            super();
+            this.attachShadow({ mode: 'open' }).innerHTML =
+              '<p>Sidebar component: only full-page translation should translate this.</p>';
+          }
+        },
+      );
     </script>
   </body>
 </html>
