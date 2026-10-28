@@ -17,6 +17,10 @@ export class EngineError extends Error {
   }
 }
 
+export function countMismatchError() {
+  return new EngineError('count-mismatch', '服务商返回的译文条数与原文对不上，没有采用这次的译文。');
+}
+
 function systemPrompt(targetLanguage) {
   const name = languageByCode(targetLanguage).englishName;
   return [
@@ -51,11 +55,9 @@ async function readTranslations(response, count) {
     if (isTimeout(error)) throw new EngineError('timeout', TIMEOUT_MESSAGE, { cause: error });
     throw new EngineError('bad-response', '服务商的回复格式不对，请检查根地址和模型名。', { cause: error });
   }
-  const valid =
-    Array.isArray(translations) &&
-    translations.length === count &&
-    translations.every((translation) => typeof translation === 'string');
+  const valid = Array.isArray(translations) && translations.every((translation) => typeof translation === 'string');
   if (!valid) throw new EngineError('bad-response', '服务商的回复格式不对，请检查根地址和模型名。');
+  if (translations.length !== count) throw countMismatchError();
   return translations;
 }
 

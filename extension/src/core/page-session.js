@@ -1,8 +1,7 @@
-import { EngineError } from './engine.js';
+import { EngineError, countMismatchError } from './engine.js';
 import { PAUSED_NOTICE, isPausedAt } from './pause.js';
 
 const NOTHING_NEW = '没有需要翻译的新内容。';
-const COUNT_MISMATCH = '服务商返回的译文条数与原文对不上，这一批没有插入译文。';
 const NUMBERS_ONLY = /^[\p{Nd}\s.,:/-]+$/u;
 const MAX_BATCH_BLOCKS = 20;
 const MAX_BATCH_CHARS = 4000;
@@ -86,7 +85,7 @@ export function createPageSession({ engine, wait = sleep, pageUrl, readPausedHos
       const batch = {
         send() {
           const sent = engine.translate(texts, targetLanguage).then((translations) => {
-            if (translations.length !== texts.length) throw new EngineError('bad-response', COUNT_MISMATCH);
+            if (translations.length !== texts.length) throw countMismatchError();
             return translations;
           });
           sent.then(resolve, reject);

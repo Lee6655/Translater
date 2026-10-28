@@ -128,7 +128,7 @@ test('请求失败时输入框保持触发前的文字，提示一句原因，�
     ['密钥被拒绝', /密钥无效/, KEY, () => Response.json(echo, { status: 401 })],
     ['频率限制', /频繁/, KEY, () => Response.json(echo, { status: 429 })],
     ['断网', /网络/, KEY, () => Promise.reject(new TypeError(`Failed to fetch with ${KEY}`))],
-    ['条数对不上', /格式/, KEY, () => replyWith('Hello', 'World')],
+    ['条数对不上', /条数.*对不上/, KEY, () => replyWith('Hello', 'World')],
   ];
   for (const [name, expected, apiKey, respond] of cases) {
     const settings = { ...DEFAULT_SETTINGS, apiKey };

@@ -211,6 +211,16 @@ test('请求超时时停住并提示超时，不自动重试；已译的块留�
   });
 });
 
+test('接真实引擎时服务商返回的条数对不上，这一批不插入，提示条数对不上', async () => {
+  const fetch = async () =>
+    Response.json({ choices: [{ message: { role: 'assistant', content: JSON.stringify(['引言', '多出来的一条']) } }] });
+  const engine = createEngine({ ...DEFAULT_SETTINGS, apiKey: 'sk-test', fetch });
+  const session = createPageSession({ engine });
+  const result = await session.translateBody([body('h1', 'Introduction')], ZH);
+  assert.deepEqual(result.insert, []);
+  assert.match(result.notice, /条数.*对不上/);
+});
+
 function deferredEngine() {
   const pending = [];
   return {
