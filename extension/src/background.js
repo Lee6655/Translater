@@ -1,6 +1,12 @@
-import { createEngine, EngineError } from './core/engine.js';
+import { EngineError, createEngine } from './core/engine.js';
 import { testConnection } from './core/session.js';
+import { sendPageAction } from './page-actions.js';
 import { loadSettings } from './storage.js';
+
+const PAGE_MENU = [
+  { id: 'translate', title: '翻译' },
+  { id: 'restore', title: '恢复' },
+];
 
 async function runTestConnection() {
   const settings = await loadSettings();
@@ -37,7 +43,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
+chrome.runtime.onInstalled.addListener(async () => {
+  await chrome.contextMenus.removeAll();
+  for (const { id, title } of PAGE_MENU) {
+    chrome.contextMenus.create({
+      id,
+      title,
+      contexts: ['page', 'selection', 'link'],
+      documentUrlPatterns: ['http://*/*', 'https://*/*'],
+    });
+  }
+});
+
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (PAGE_MENU.some(({ id }) => id === info.menuItemId)) sendPageAction(tab.id, info.menuItemId);
+});
+
 chrome.commands.onCommand.addListener((command, tab) => {
-  if (command !== 'translate-input' || tab?.id === undefined) return;
-  chrome.tabs.sendMessage(tab.id, { type: 'translate-input' });
+  if (command === 'body-translation') sendPageAction(tab.id, 'alt-a');
+  if (command === 'translate-input' && tab?.id !== undefined) {
+    chrome.tabs.sendMessage(tab.id, { type: 'translate-input' });
+  }
 });

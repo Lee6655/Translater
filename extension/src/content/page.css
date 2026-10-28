@@ -1,0 +1,25 @@
+/* 译文只有一种样子：原文下方、字号略小、左侧一条半透明的当前文字颜色、没有背景。
+   用 !important 是因为网页自己的样式会和这里抢优先级。 */
+duizhao-translation {
+  display: block !important;
+  margin: 0.25em 0 0 !important;
+  padding: 0 0 0 0.6em !important;
+  border: 0 !important;
+  border-left: 2px solid color-mix(in srgb, currentColor 40%, transparent) !important;
+  background: none !important;
+  font-size: 0.9em !important;
+}
+
+duizhao-notice {
+  position: fixed;
+  z-index: 2147483647;
+  right: 16px;
+  bottom: 16px;
+  max-width: 24rem;
+  padding: 0.6em 0.9em;
+  border-radius: 6px;
+  background: #222;
+  color: #fff;
+  font: 14px/1.5 system-ui, sans-serif;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+}

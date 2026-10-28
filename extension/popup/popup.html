@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <title>对照翻译</title>
+    <style>
+      body {
+        min-width: 10rem;
+        margin: 0;
+        padding: 0.5rem;
+        font: 14px/1.5 system-ui, sans-serif;
+      }
+      button {
+        display: block;
+        width: 100%;
+        margin: 0.25rem 0;
+        padding: 0.4rem;
+        font: inherit;
+      }
+    </style>
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <button type="button" data-action="translate">翻译</button>
+    <button type="button" data-action="restore">恢复</button>
+    <output id="status" role="status"></output>
+  </body>
+</html>

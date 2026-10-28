@@ -1,6 +1,6 @@
 import { EngineError } from '../core/engine.js';
 
-// 密钥只留在后台：内容脚本把翻译交给后台去请求（ADR 0001）。
+// 密钥只在后台：内容脚本把翻译交给后台，再把失败还原成和引擎同形的 EngineError。
 export function createEngineProxy() {
   return {
     async translate(texts, targetLanguage) {

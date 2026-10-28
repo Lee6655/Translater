@@ -12,17 +12,35 @@
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],
+      "js": ["src/content/page-loader.js"],
+      "css": ["src/content/page.css"]
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
       "js": ["src/content/input-loader.js"],
       "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": ["src/content/*.js", "src/core/*.js"],
+      "resources": [
+        "src/content/page.js",
+        "src/content/input.js",
+        "src/content/engine-proxy.js",
+        "src/core/page-session.js",
+        "src/core/input-session.js",
+        "src/core/settings.js",
+        "src/core/engine.js",
+        "src/core/languages.js"
+      ],
       "matches": ["http://*/*", "https://*/*"]
     }
   ],
   "commands": {
+    "body-translation": {
+      "suggested_key": { "default": "Alt+A" },
+      "description": "正文翻译；页面已有译文时恢复"
+    },
     "translate-input": {
       "suggested_key": { "default": "Alt+I" },
       "description": "输入框翻译：把输入框里的文字换成目标语言"
@@ -34,6 +52,7 @@
   },
   "action": {
     "default_title": "对照翻译",
+    "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
