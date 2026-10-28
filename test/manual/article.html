@@ -38,9 +38,19 @@ fox.jump(dog);</code></pre>
         </form>
         <div contenteditable="true">An editable draft that must not change.</div>
         <p>12</p>
+        <button type="button" id="append-paragraph">Append a paragraph</button>
       </article>
       <aside><p>Most read this week: ten facts about dogs</p></aside>
     </main>
     <footer><p>All rights reserved. Contact us for licensing.</p></footer>
+    <script>
+      let appended = 0;
+      document.getElementById('append-paragraph').addEventListener('click', (event) => {
+        appended += 1;
+        const paragraph = document.createElement('p');
+        paragraph.textContent = `Appended paragraph ${appended}: foxes often return to the same field at dusk.`;
+        event.target.before(paragraph);
+      });
+    </script>
   </body>
 </html>

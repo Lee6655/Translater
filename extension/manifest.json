@@ -42,6 +42,10 @@
       "suggested_key": { "default": "Alt+A" },
       "description": "正文翻译；页面已有译文时恢复"
     },
+    "full-page-translation": {
+      "suggested_key": { "default": "Alt+W" },
+      "description": "整页翻译；只有正文译文时补上页眉、页脚、导航和侧栏，整页已译时恢复"
+    },
     "translate-input": {
       "suggested_key": { "default": "Alt+I" },
       "description": "输入框翻译：把输入框里的文字换成目标语言"

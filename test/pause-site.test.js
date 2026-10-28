@@ -20,6 +20,15 @@ function fakeEngine() {
   };
 }
 
+const HEADER = { id: 'site-title', text: 'Example News Network', region: 'header' };
+const LATER = { id: 'p2', text: 'Read the full report on our blog.', region: 'body' };
+
+function switchablePause(pageUrl, engine) {
+  const site = { pausedHosts: [] };
+  const session = createPageSession({ engine, wait: async () => {}, pageUrl, readPausedHosts: () => site.pausedHosts });
+  return { site, session };
+}
+
 test('当前主机已暂停时，Alt+A 和菜单里的「翻译」都不向引擎要译文，并提示这个网站已暂停', async () => {
   for (const action of ['pressAltA', 'translateBody']) {
     const engine = fakeEngine();
@@ -32,6 +41,63 @@ test('当前主机已暂停时，Alt+A 和菜单里的「翻译」都不向引�
     assert.equal(engine.calls.length, 0, action);
     assert.deepEqual(result.insert, [], action);
     assert.match(result.notice, /这个网站已暂停/, action);
+  }
+});
+
+test('当前主机已暂停时，Alt+W 的整页翻译不向引擎要译文，并提示这个网站已暂停', async () => {
+  const engine = fakeEngine();
+  const { site, session } = switchablePause('https://www.example.com/', engine);
+  site.pausedHosts = ['www.example.com'];
+  const result = await session.pressAltW([HEADER, PARAGRAPH], ZH);
+  assert.equal(engine.calls.length, 0);
+  assert.deepEqual(result.insert, []);
+  assert.match(result.notice, /这个网站已暂停/);
+});
+
+test('正文已译后暂停，Alt+W 不补译也不恢复；取消暂停后 Alt+W 照常补上页眉', async () => {
+  const engine = fakeEngine();
+  const { site, session } = switchablePause('https://www.example.com/', engine);
+  await session.translateBody([HEADER, PARAGRAPH], ZH);
+
+  site.pausedHosts = ['www.example.com'];
+  const paused = await session.pressAltW([HEADER, PARAGRAPH], ZH);
+  assert.deepEqual(engine.calls, [[PARAGRAPH.text]]);
+  assert.deepEqual(paused, { insert: [], remove: [], notice: paused.notice });
+  assert.match(paused.notice, /这个网站已暂停/);
+
+  site.pausedHosts = [];
+  const filled = await session.pressAltW([HEADER, PARAGRAPH], ZH);
+  assert.deepEqual(filled.insert, [{ blockId: 'site-title', text: `译:${HEADER.text}` }]);
+});
+
+test('网页翻译开着时暂停，后来出现的块不向引擎要译文，也不逐次提示', async () => {
+  const engine = fakeEngine();
+  const { site, session } = switchablePause('https://www.example.com/', engine);
+  await session.translateBody([PARAGRAPH], ZH);
+
+  site.pausedHosts = ['www.example.com'];
+  const result = await session.blocksAdded([LATER]);
+  assert.deepEqual(engine.calls, [[PARAGRAPH.text]]);
+  assert.deepEqual(result, { insert: [], remove: [], notice: null });
+});
+
+test('暂停时恢复照常可用：Alt+A、Alt+W 的恢复分支和菜单里的「恢复」都去掉已插入的译文', async () => {
+  const cases = [
+    ['Alt+A', (session) => session.translateBody([PARAGRAPH], ZH), (session) => session.pressAltA([PARAGRAPH], ZH)],
+    ['Alt+W', (session) => session.pressAltW([HEADER, PARAGRAPH], ZH), (session) => session.pressAltW([HEADER, PARAGRAPH], ZH)],
+    ['菜单「恢复」', (session) => session.translateBody([PARAGRAPH], ZH), async (session) => session.restore()],
+  ];
+  for (const [name, translate, restore] of cases) {
+    const { site, session } = switchablePause('https://www.example.com/', fakeEngine());
+    const translated = await translate(session);
+    site.pausedHosts = ['www.example.com'];
+    const restored = await restore(session);
+    assert.deepEqual(
+      [...restored.remove].sort(),
+      translated.insert.map(({ blockId }) => blockId).sort(),
+      name,
+    );
+    assert.ok(restored.remove.length > 0, name);
   }
 });
 

@@ -10,6 +10,11 @@ duizhao-translation {
   font-size: 0.9em !important;
 }
 
+/* 只显示译文时包住原文的外壳：原文节点还在页面里，只是不显示 */
+duizhao-original {
+  display: none !important;
+}
+
 duizhao-notice {
   position: fixed;
   z-index: 2147483647;
