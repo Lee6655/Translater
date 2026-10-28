@@ -23,3 +23,4 @@
 ## Comments
 
 - 2026-10-28 编排者：已合入 `spec/web-translate`，功能 commit `2ea7dc2`，与 02 的合并 commit `5a612c5`（manifest、后台、`engine-proxy.js`、设置页的冲突取并集）。自动测试见 `test/input-session.test.js`（15 个，含三击空格计时的纯逻辑）。未勾的三项已在 `extension/src/content/input.js` 实现（`editableField`、keydown 三击监听与 `translate-input` 命令、`isRichText`），但依赖真实页面与按键，没有自动测试。状态改为 `ready-for-human`，待使用者在 Chrome 里手工验收；同时手工确认断网时原文保留、`/ja` 与分段标记在真实接口上的效果。
+- 2026-10-28 编排者：code-review 修复 `2688f1e`：请求加 25 秒超时，输入框翻译超时时保持原文并提示一句。

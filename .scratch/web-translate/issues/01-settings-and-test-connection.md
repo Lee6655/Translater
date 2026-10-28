@@ -20,3 +20,4 @@
 ## Comments
 
 - 2026-10-28 编排者：已合入 `spec/web-translate`，commit `ae615f4`。自动测试见 `test/test-connection.test.js`（9 个）。密钥只存 `chrome.storage.local`；默认不明文、可临时显示、设置页文案、付费壁 `isAllowed` 是代码审查加无头 Chrome 加载确认，没有自动测试。状态改为 `ready-for-human`：待使用者在自己的 Chrome 里手工验收：加载 `extension/` 目录后能认出工具栏图标，用真实密钥测试连接成功，重启浏览器后密钥还在，网络面板里请求只发往所填主机。
+- 2026-10-28 编排者：code-review 修复 `ab86362`：网页翻译与输入框翻译的会话入口现在调用 `isAllowed`；`2750b65` 后台合并了重复的建引擎代码。

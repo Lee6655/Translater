@@ -22,3 +22,4 @@
 ## Comments
 
 - 2026-10-28 编排者：已合入 `spec/web-translate`，功能 commit `4c3589e`（与 05 的合并在 `5a612c5`）。自动测试见 `test/page-session.test.js`（11 个）。译文样式是 implementer 在浏览器里读计算样式确认的。状态改为 `ready-for-human`：三条「手工」项待使用者用 `test/manual/article.html` 在 Chrome 里执行。工具栏菜单做成点击图标弹出的小窗（popup）。
+- 2026-10-28 编排者：code-review 修复（`2688f1e`、`6705ef4`、`bd8ab5d`）：请求加 25 秒超时，超时与断网同样停住、提示、不重试；真实引擎条数不符时提示「条数对不上」；切块与观察后来的块会走进开放组件内部（用户故事 24），封闭的放过。开放组件待使用者用 `test/manual/article.html` 里的组件示例手工验收。
