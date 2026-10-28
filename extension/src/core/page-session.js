@@ -13,8 +13,9 @@ function outcome({ insert = [], remove = [], notice = null } = {}) {
   return { insert, remove, notice };
 }
 
-function worthSending(block) {
-  if (block.region !== 'body') return false;
+// 正文翻译只要 'body'；整页翻译再加上页眉、页脚、导航和侧栏，'skip' 两种范围都不要
+function worthSending(block, fullPage) {
+  if (block.region === 'skip' || (!fullPage && block.region !== 'body')) return false;
   const text = block.text.trim();
   return [...text].length >= 2 && !NUMBERS_ONLY.test(text);
 }
@@ -46,6 +47,10 @@ export function createPageSession({ engine, wait = sleep }) {
   const states = new Map();
   // 每次恢复加一；发出时记下的值对不上，说明这次结果已被恢复作废
   let generation = 0;
+  // 这一页按过 Alt+W（整页范围），之后既没恢复、那次整页翻译也没失败；「开着」时后来的块也按这个范围译
+  let fullPageRequested = false;
+  // 'bilingual'（双语）| 'translation-only'（只显示译文）
+  let displayMode = 'bilingual';
   // 原文、目标语言、根地址、模型名 → 译文的 Promise（在途的也复用）。只在这次页面的内存里，恢复也不清。
   const memory = new Map();
   // 「开着」时记下 { targetLanguage, provider }；关着是 null。只在这个会话里，刷新后的新会话从关着开始。
@@ -97,10 +102,10 @@ export function createPageSession({ engine, wait = sleep }) {
     });
   }
 
-  const unseen = (blocks) => blocks.filter((block) => worthSending(block) && !states.has(block.id));
+  const unseen = (blocks, fullPage) => blocks.filter((block) => worthSending(block, fullPage) && !states.has(block.id));
 
   // 结果已被恢复作废时返回 null
-  async function translateBlocks(fresh, { targetLanguage, provider }) {
+  async function translateBlocks(fresh, { targetLanguage, provider }, fullPage) {
     const startedIn = generation;
     const keyOf = (text) => JSON.stringify([text, targetLanguage, provider?.baseUrl, provider?.model]);
     const unsent = new Map();
@@ -130,25 +135,33 @@ export function createPageSession({ engine, wait = sleep }) {
         insert.push({ blockId: block.id, text: reply.value });
       }
     });
-    // 有一批失败就停住：不再自动请求后来的块（否则失败的块会被当成新块重发），等使用者自己再点翻译
-    if (notice) live = null;
+    // 有一批失败就停住：不再自动请求后来的块（否则失败的块会被当成新块重发），等使用者自己再点翻译。
+    // 整页这次没补全，Alt+W 下次仍是补译而不是恢复。
+    if (notice) {
+      live = null;
+      if (fullPage) fullPageRequested = false;
+    }
     return { insert, notice };
   }
 
-  async function translateBody(blocks, targetLanguage, provider) {
+  async function startTranslation(blocks, targetLanguage, provider, fullPage) {
     live = { targetLanguage, provider };
-    const fresh = unseen(blocks);
+    const fresh = unseen(blocks, fullPage);
     if (fresh.length === 0) return outcome({ notice: NOTHING_NEW });
-    const result = await translateBlocks(fresh, live);
+    const result = await translateBlocks(fresh, live, fullPage);
     if (!result) return outcome();
     const { insert, notice } = result;
     return outcome({ insert, notice: notice ?? (insert.length > 0 ? null : NOTHING_NEW) });
   }
 
-  // 页面上后来出现的块：只在「开着」时译，用开着时的目标语言、根地址和模型名
+  function translateBody(blocks, targetLanguage, provider) {
+    return startTranslation(blocks, targetLanguage, provider, false);
+  }
+
+  // 页面上后来出现的块：只在「开着」时译，用开着时的目标语言、根地址和模型名；按过 Alt+W 就按整页范围
   // 等待期间再出现的块并进同一次请求，那些调用直接返回空结果。
   async function blocksAdded(blocks) {
-    if (!live || unseen(blocks).length === 0) return outcome();
+    if (!live || unseen(blocks, fullPageRequested).length === 0) return outcome();
     if (arriving) {
       arriving.push(...blocks);
       return outcome();
@@ -159,15 +172,17 @@ export function createPageSession({ engine, wait = sleep }) {
     await wait(MERGE_MS);
     if (arriving === merged) arriving = null;
     if (startedIn !== generation || !live) return outcome();
-    const fresh = unseen([...new Map(merged.map((block) => [block.id, block])).values()]);
+    const fullPage = fullPageRequested;
+    const fresh = unseen([...new Map(merged.map((block) => [block.id, block])).values()], fullPage);
     if (fresh.length === 0) return outcome();
-    return outcome((await translateBlocks(fresh, live)) ?? {});
+    return outcome((await translateBlocks(fresh, live, fullPage)) ?? {});
   }
 
   function restore() {
     const remove = [...states].filter(([, state]) => state === 'inserted').map(([id]) => id);
     states.clear();
     generation += 1;
+    fullPageRequested = false;
     live = null;
     arriving = null;
     for (const batch of queued.splice(0)) batch.drop();
@@ -179,5 +194,22 @@ export function createPageSession({ engine, wait = sleep }) {
     return hasTranslation() ? restore() : translateBody(blocks, targetLanguage, provider);
   }
 
-  return { translateBody, blocksAdded, restore, pressAltA };
+  // ADR 0004：没有译文时整页翻译；只有正文译文时补上缺的区域；整页已译时恢复
+  async function pressAltW(blocks, targetLanguage, provider) {
+    if (hasTranslation() && fullPageRequested) return restore();
+    fullPageRequested = true;
+    return startTranslation(blocks, targetLanguage, provider, true);
+  }
+
+  function setDisplayMode(mode) {
+    displayMode = mode;
+  }
+
+  // 只显示译文：已插入译文的块藏起原文；原样返回的块没有译文，原文照常显示
+  function hiddenOriginals() {
+    if (displayMode !== 'translation-only') return [];
+    return [...states].filter(([, state]) => state === 'inserted').map(([id]) => id);
+  }
+
+  return { translateBody, blocksAdded, restore, pressAltA, pressAltW, setDisplayMode, hiddenOriginals };
 }
