@@ -239,3 +239,276 @@ test('译文还没返回时按 Alt+A 恢复，晚到的结果不再插入', asyn
   assert.deepEqual((await late).insert, []);
   assert.equal(engine.pending.length, 1);
 });
+
+const echoEngine = () => fakeEngine((texts) => texts.map((text) => `译：${text}`));
+
+function paragraphs(count, length = 30) {
+  return Array.from({ length: count }, (_, index) => body(`p${index}`, `Paragraph ${index} `.padEnd(length, 'x')));
+}
+
+test('很长的一页按每批最多 20 块请求，所有块都插入译文', async () => {
+  const engine = echoEngine();
+  const session = createPageSession({ engine });
+  const blocks = paragraphs(45);
+
+  const result = await session.translateBody(blocks, ZH);
+  assert.deepEqual(
+    engine.calls.map((call) => call.texts.length),
+    [20, 20, 5],
+  );
+  assert.equal(result.insert.length, 45);
+  assert.deepEqual(result.insert[44], { blockId: 'p44', text: `译：${blocks[44].text}` });
+});
+
+test('一批合计约 4000 个字符就先发出，单块超长时自成一批', async () => {
+  const engine = echoEngine();
+  const session = createPageSession({ engine });
+  const lengths = [1500, 1500, 1500, 5000, 100, 100];
+  const blocks = lengths.map((length, index) => body(`p${index}`, `Paragraph ${index} `.padEnd(length, 'x')));
+
+  const result = await session.translateBody(blocks, ZH);
+  assert.deepEqual(
+    engine.calls.map((call) => call.texts.map((text) => text.length)),
+    [[1500, 1500], [1500], [5000], [100, 100]],
+  );
+  assert.equal(result.insert.length, 6);
+});
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+function answer(request) {
+  request.resolve(request.texts.map((text) => `译：${text}`));
+}
+
+test('同一页同时最多 3 个请求在途，返回一个才发下一个', async () => {
+  const engine = deferredEngine();
+  const session = createPageSession({ engine });
+  const blocks = paragraphs(100);
+
+  const first = session.translateBody(blocks.slice(0, 80), ZH);
+  const second = session.translateBody(blocks.slice(80), ZH);
+  await settle();
+  assert.equal(engine.pending.length, 3);
+
+  answer(engine.pending[0]);
+  await settle();
+  assert.equal(engine.pending.length, 4);
+
+  for (let answered = 1; answered < 5; answered += 1) {
+    answer(engine.pending[answered]);
+    await settle();
+  }
+  assert.equal(engine.pending.length, 5);
+  assert.equal((await first).insert.length, 80);
+  assert.equal((await second).insert.length, 20);
+});
+
+test('某一批失败时，其他批的译文留下，失败那批的块不插入，也不自动重试', async () => {
+  const engine = fakeEngine((texts) => {
+    if (texts.includes('Paragraph 20 xxxxxxxxxxxxxxxxx')) {
+      return Promise.reject(new EngineError('rate-limited', '请求太频繁，服务商暂时限流，请稍后再试。'));
+    }
+    return texts.map((text) => `译：${text}`);
+  });
+  const session = createPageSession({ engine });
+  const blocks = paragraphs(45);
+
+  const result = await session.translateBody(blocks, ZH);
+  await settle();
+  assert.equal(engine.calls.length, 3);
+  assert.match(result.notice, /频繁/);
+  const inserted = result.insert.map((item) => item.blockId);
+  assert.equal(inserted.length, 25);
+  assert.ok(inserted.includes('p19') && inserted.includes('p40'));
+  assert.ok(!inserted.includes('p20') && !inserted.includes('p39'));
+});
+
+const DEEPSEEK = { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash' };
+const FOX = 'The quick brown fox jumps over the lazy dog.';
+
+test('同一页里相同原文、目标语言、根地址和模型名只请求一次，恢复后再译也不再请求', async () => {
+  const engine = fakeEngine(dictionary);
+  const session = createPageSession({ engine });
+  const blocks = [body('p1', FOX), body('p2', FOX)];
+
+  const first = await session.translateBody(blocks, ZH, DEEPSEEK);
+  assert.deepEqual(engine.calls, [{ texts: [FOX], targetLanguage: ZH }]);
+  assert.deepEqual(first.insert, [
+    { blockId: 'p1', text: '敏捷的棕色狐狸跳过了懒狗。' },
+    { blockId: 'p2', text: '敏捷的棕色狐狸跳过了懒狗。' },
+  ]);
+
+  session.restore();
+  const again = await session.translateBody([body('p3', FOX)], ZH, DEEPSEEK);
+  assert.equal(engine.calls.length, 1);
+  assert.deepEqual(again.insert, [{ blockId: 'p3', text: '敏捷的棕色狐狸跳过了懒狗。' }]);
+});
+
+test('目标语言、根地址或模型名换了，相同原文会重新请求', async () => {
+  const engine = fakeEngine((texts) => texts.map((text) => `译：${text}`));
+  const session = createPageSession({ engine });
+  const settingsList = [
+    [ZH, DEEPSEEK],
+    ['ja', DEEPSEEK],
+    [ZH, { ...DEEPSEEK, baseUrl: 'https://llm.example.com/v1' }],
+    [ZH, { ...DEEPSEEK, model: 'deepseek-pro' }],
+  ];
+  for (const [targetLanguage, provider] of settingsList) {
+    await session.translateBody([body('p1', FOX)], targetLanguage, provider);
+    session.restore();
+  }
+  assert.equal(engine.calls.length, 4);
+});
+
+const REPORT = 'Read the full report on our blog.';
+
+function manualTimer() {
+  const waiting = [];
+  return {
+    wait: () => new Promise((resolve) => waiting.push(resolve)),
+    elapse: () => waiting.splice(0).forEach((resolve) => resolve()),
+  };
+}
+
+test('网页翻译开着时，后来出现的块按同样的范围规则被译', async () => {
+  const engine = fakeEngine(dictionary);
+  const timer = manualTimer();
+  const session = createPageSession({ engine, wait: timer.wait });
+  const later = [{ id: 'menu', text: 'World Politics', region: 'nav' }, body('p2', REPORT), body('page', '42')];
+  const page = pageOf([body('p1', FOX), ...later]);
+
+  applyTo(page, await session.translateBody([body('p1', FOX)], ZH, DEEPSEEK));
+  const added = session.blocksAdded(later);
+  timer.elapse();
+  applyTo(page, await added);
+
+  assert.deepEqual(engine.calls.at(-1), { texts: [REPORT], targetLanguage: ZH });
+  assert.deepEqual(
+    [...page].map(([id, { translation }]) => [id, translation]),
+    [
+      ['p1', '敏捷的棕色狐狸跳过了懒狗。'],
+      ['menu', null],
+      ['p2', '在我们的博客上阅读完整报告。'],
+      ['page', null],
+    ],
+  );
+});
+
+test('连续出现的新块先合并，再一起请求', async () => {
+  const engine = fakeEngine(dictionary);
+  const timer = manualTimer();
+  const session = createPageSession({ engine, wait: timer.wait });
+  const page = pageOf([body('p1', FOX), body('h1', 'Introduction'), body('p2', REPORT)]);
+
+  applyTo(page, await session.translateBody([body('p1', FOX)], ZH, DEEPSEEK));
+  const added = [session.blocksAdded([body('h1', 'Introduction')]), session.blocksAdded([body('h1', 'Introduction'), body('p2', REPORT)])];
+  timer.elapse();
+  for (const result of await Promise.all(added)) applyTo(page, result);
+
+  assert.deepEqual(engine.calls.slice(1), [{ texts: ['Introduction', REPORT], targetLanguage: ZH }]);
+  assert.equal(page.get('h1').translation, '引言');
+  assert.equal(page.get('p2').translation, '在我们的博客上阅读完整报告。');
+});
+
+test('后来出现的块与还在途的请求原文相同时，等那次的译文，不发第二次请求', async () => {
+  const engine = deferredEngine();
+  const timer = manualTimer();
+  const session = createPageSession({ engine, wait: timer.wait });
+
+  const opening = session.translateBody([body('p1', FOX)], ZH, DEEPSEEK);
+  const added = session.blocksAdded([body('p9', FOX)]);
+  timer.elapse();
+  await settle();
+  assert.equal(engine.pending.length, 1);
+
+  engine.pending[0].resolve(dictionary(engine.pending[0].texts));
+  assert.deepEqual((await opening).insert, [{ blockId: 'p1', text: '敏捷的棕色狐狸跳过了懒狗。' }]);
+  assert.deepEqual((await added).insert, [{ blockId: 'p9', text: '敏捷的棕色狐狸跳过了懒狗。' }]);
+});
+
+const EMPTY = { insert: [], remove: [], notice: null };
+
+test('刷新后的新会话不带着上次的「开着」，也不记得上次的译文', async () => {
+  const engine = fakeEngine(dictionary);
+  const timer = manualTimer();
+  const before = createPageSession({ engine, wait: timer.wait });
+  await before.translateBody([body('p1', FOX)], ZH, DEEPSEEK);
+
+  const after = createPageSession({ engine, wait: timer.wait });
+  const added = after.blocksAdded([body('p1', FOX), body('p2', REPORT)]);
+  timer.elapse();
+  assert.deepEqual(await added, EMPTY);
+  assert.equal(engine.calls.length, 1);
+
+  await after.translateBody([body('p1', FOX)], ZH, DEEPSEEK);
+  assert.equal(engine.calls.length, 2);
+});
+
+test('恢复之后，后来出现的块不再请求；恢复前已在等或已发出的，结果不再插入', async () => {
+  const engine = deferredEngine();
+  const timer = manualTimer();
+  const session = createPageSession({ engine, wait: timer.wait });
+  const opening = session.translateBody([body('p1', FOX)], ZH, DEEPSEEK);
+  answer(engine.pending[0]);
+  await opening;
+
+  const sent = session.blocksAdded([body('h1', 'Introduction')]);
+  timer.elapse();
+  await settle();
+  assert.equal(engine.pending.length, 2);
+  const waiting = session.blocksAdded([body('p2', REPORT)]);
+  session.restore();
+  timer.elapse();
+  answer(engine.pending[1]);
+  assert.deepEqual(await sent, EMPTY);
+  assert.deepEqual(await waiting, EMPTY);
+
+  const afterRestore = session.blocksAdded([body('p3', 'Dogs sleep for most of the day.')]);
+  timer.elapse();
+  assert.deepEqual(await afterRestore, EMPTY);
+  assert.equal(engine.pending.length, 2);
+});
+
+test('恢复时还在排队、没发出的批不再发出', async () => {
+  const engine = deferredEngine();
+  const session = createPageSession({ engine });
+  const translating = session.translateBody(paragraphs(100), ZH, DEEPSEEK);
+  await settle();
+  session.restore();
+  for (const request of engine.pending.slice()) answer(request);
+  await settle();
+
+  assert.equal(engine.pending.length, 3);
+  assert.deepEqual(await translating, EMPTY);
+});
+
+test('后来出现的块请求失败时提示，此后不再自动请求新块，也不重发失败的块', async () => {
+  let failing = false;
+  const engine = fakeEngine((texts) =>
+    failing ? Promise.reject(new EngineError('network', '连不上服务商，请检查网络和根地址。')) : dictionary(texts),
+  );
+  const timer = manualTimer();
+  const session = createPageSession({ engine, wait: timer.wait });
+  const page = pageOf([body('p1', FOX), body('h1', 'Introduction'), body('p2', REPORT)]);
+  applyTo(page, await session.translateBody([body('p1', FOX)], ZH, DEEPSEEK));
+
+  failing = true;
+  const failed = session.blocksAdded([body('h1', 'Introduction')]);
+  timer.elapse();
+  const result = await failed;
+  applyTo(page, result);
+  assert.match(result.notice, /网络/);
+
+  const next = session.blocksAdded([body('h1', 'Introduction'), body('p2', REPORT)]);
+  timer.elapse();
+  applyTo(page, await next);
+  assert.equal(engine.calls.length, 2);
+  assert.deepEqual(
+    [...page].map(([id, { translation }]) => [id, translation]),
+    [
+      ['p1', '敏捷的棕色狐狸跳过了懒狗。'],
+      ['h1', null],
+      ['p2', null],
+    ],
+  );
+});
