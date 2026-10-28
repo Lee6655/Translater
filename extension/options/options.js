@@ -2,17 +2,22 @@ import { LANGUAGES } from '../src/core/languages.js';
 import { LATER_CAPABILITIES } from '../src/core/paywall.js';
 import { loadSettings, saveSettings } from '../src/storage.js';
 
-const FIELDS = ['baseUrl', 'apiKey', 'model', 'webTargetLanguage'];
+const FIELDS = ['baseUrl', 'apiKey', 'model', 'webTargetLanguage', 'inputTargetLanguage'];
+const CHECKBOXES = ['tripleSpace'];
 
 const field = (id) => document.getElementById(id);
 
 function readForm() {
-  return Object.fromEntries(FIELDS.map((id) => [id, field(id).value.trim()]));
+  return {
+    ...Object.fromEntries(FIELDS.map((id) => [id, field(id).value.trim()])),
+    ...Object.fromEntries(CHECKBOXES.map((id) => [id, field(id).checked])),
+  };
 }
 
 function renderStatic() {
   for (const language of LANGUAGES) {
     field('webTargetLanguage').append(new Option(language.label, language.code));
+    field('inputTargetLanguage').append(new Option(language.label, language.code));
   }
   for (const capability of LATER_CAPABILITIES) {
     const item = document.createElement('li');
@@ -26,6 +31,10 @@ async function main() {
   const settings = await loadSettings();
   for (const id of FIELDS) {
     field(id).value = settings[id];
+    field(id).addEventListener('change', () => saveSettings(readForm()));
+  }
+  for (const id of CHECKBOXES) {
+    field(id).checked = settings[id];
     field(id).addEventListener('change', () => saveSettings(readForm()));
   }
 

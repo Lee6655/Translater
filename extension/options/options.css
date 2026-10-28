@@ -24,6 +24,12 @@ select {
   font: inherit;
 }
 
+.check input {
+  display: inline;
+  width: auto;
+  margin: 0 0.4rem 0 0;
+}
+
 .row {
   display: flex;
   gap: 0.5rem;

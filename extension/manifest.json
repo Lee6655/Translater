@@ -9,6 +9,25 @@
     "service_worker": "src/background.js",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["src/content/input-loader.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["src/content/*.js", "src/core/*.js"],
+      "matches": ["http://*/*", "https://*/*"]
+    }
+  ],
+  "commands": {
+    "translate-input": {
+      "suggested_key": { "default": "Alt+I" },
+      "description": "输入框翻译：把输入框里的文字换成目标语言"
+    }
+  },
   "options_ui": {
     "page": "options/options.html",
     "open_in_tab": true
