@@ -1,0 +1,25 @@
+# 依赖与构建产物
+node_modules/
+dist/
+build/
+coverage/
+*.zip
+*.crx
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# 日志
+*.log
+npm-debug.log*
+
+# 密钥与凭据
+.env
+.env.*
+*.key
+*.pem
+*.p12
+credentials*.json
