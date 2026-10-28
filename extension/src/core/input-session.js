@@ -1,5 +1,6 @@
 import { EngineError } from './engine.js';
 import { PAUSED_NOTICE, isPausedAt } from './pause.js';
+import { isAllowed } from './paywall.js';
 
 const LANGUAGE_COMMANDS = new Map([
   ['zh', 'zh-Hans'],
@@ -48,6 +49,7 @@ function splitAtMarker(body) {
 
 export async function translateInput({ readText, settings, engine, pageUrl }) {
   if (isPausedAt(pageUrl, settings.pausedHosts)) return { replacement: null, message: PAUSED_NOTICE };
+  if (!isAllowed('input-translation')) return { replacement: null, message: '输入框翻译暂未开放。' };
   const original = readText();
   const { targetLanguage, body } = readCommand(original, settings.inputTargetLanguage);
   const { kept, source } = splitAtMarker(body);

@@ -1,7 +1,9 @@
 import { EngineError, countMismatchError } from './engine.js';
 import { PAUSED_NOTICE, isPausedAt } from './pause.js';
+import { isAllowed } from './paywall.js';
 
 const NOTHING_NEW = '没有需要翻译的新内容。';
+const NOT_ALLOWED = '网页翻译暂未开放。';
 const NUMBERS_ONLY = /^[\p{Nd}\s.,:/-]+$/u;
 const MAX_BATCH_BLOCKS = 20;
 const MAX_BATCH_CHARS = 4000;
@@ -150,6 +152,7 @@ export function createPageSession({ engine, wait = sleep, pageUrl, readPausedHos
 
   async function startTranslation(blocks, targetLanguage, provider, fullPage) {
     if (paused()) return outcome({ notice: PAUSED_NOTICE });
+    if (!isAllowed('web-translation')) return outcome({ notice: NOT_ALLOWED });
     live = { targetLanguage, provider };
     const fresh = unseen(blocks, fullPage);
     if (fresh.length === 0) return outcome({ notice: NOTHING_NEW });
