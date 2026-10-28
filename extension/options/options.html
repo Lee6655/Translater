@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <title>对照翻译 设置</title>
+    <link rel="stylesheet" href="options.css" />
+    <script type="module" src="options.js"></script>
+  </head>
+  <body>
+    <h1>对照翻译 设置</h1>
+
+    <section>
+      <h2>服务商</h2>
+      <p class="hint">填写与 OpenAI 对话接口同形的接口。默认指向 DeepSeek 官方。</p>
+      <label>
+        接口根地址
+        <input id="baseUrl" type="url" spellcheck="false" autocomplete="off" />
+      </label>
+      <label>
+        密钥
+        <span class="row">
+          <input id="apiKey" type="password" spellcheck="false" autocomplete="off" />
+          <button id="toggleKey" type="button">显示</button>
+        </span>
+      </label>
+      <label>
+        模型名
+        <input id="model" type="text" spellcheck="false" autocomplete="off" />
+      </label>
+      <label>
+        网页翻译的目标语言
+        <select id="webTargetLanguage"></select>
+      </label>
+      <p class="row">
+        <button id="testConnection" type="button">测试连接</button>
+        <output id="testResult" role="status"></output>
+      </p>
+    </section>
+
+    <section>
+      <h2>数据说明</h2>
+      <ul>
+        <li>密钥只保存在这台电脑的浏览器里，不随 Chrome 同步到别的电脑。</li>
+        <li>要翻译的原文只发给你在上面填写的根地址所在的主机，不经过我们的服务器。</li>
+        <li>本扩展没有使用统计。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>以后</h2>
+      <p class="hint">下面这些能力第一期还没有做，这里只列出名字。</p>
+      <ul id="later"></ul>
+    </section>
+  </body>
+</html>
