@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Manual test: body translation</title>
+  </head>
+  <body>
+    <header>
+      <p>Example News — the site header should stay untranslated</p>
+      <nav><a href="#world">World</a> <a href="#science">Science</a> <a href="#culture">Culture</a></nav>
+    </header>
+    <main>
+      <article>
+        <header><h1>Why foxes jump over lazy dogs</h1></header>
+        <p>The quick brown fox jumps over the lazy dog. <a href="https://example.com/report">Read the full report</a> on our blog.</p>
+        <ul>
+          <li>Foxes are curious animals.
+            <ul><li>Some of them live in cities.</li></ul>
+          </li>
+          <li>Dogs sleep for most of the day.</li>
+        </ul>
+        <blockquote><p>Nature does not hurry, yet everything is accomplished.</p></blockquote>
+        <table>
+          <tr><th>Animal</th><th>Average speed</th></tr>
+          <tr><td>Red fox</td><td>48</td></tr>
+        </table>
+        <figure>
+          <img src="data:," alt="A fox in the snow" />
+          <figcaption>A red fox waiting for its next jump.</figcaption>
+        </figure>
+        <p>Use <code>fox.jump()</code> to make the fox jump.</p>
+        <pre><code>const fox = new Fox();
+fox.jump(dog);</code></pre>
+        <form>
+          <label>Your comment <input placeholder="Write something nice" /></label>
+          <textarea>My unfinished draft comment</textarea>
+          <button type="submit">Send comment</button>
+        </form>
+        <div contenteditable="true">An editable draft that must not change.</div>
+        <p>12</p>
+      </article>
+      <aside><p>Most read this week: ten facts about dogs</p></aside>
+    </main>
+    <footer><p>All rights reserved. Contact us for licensing.</p></footer>
+  </body>
+</html>
