@@ -183,6 +183,34 @@ test('没填密钥时不发出请求，页面不改，并提示去填写密钥',
   assert.match(result.notice, /填写密钥/);
 });
 
+test('请求超时时停住并提示超时，不自动重试；已译的块留下，失败的块不插入', async () => {
+  const key = 'sk-0123456789abcdef0123456789abcdef';
+  let stalled = false;
+  const requests = [];
+  const fetch = async (url, init) => {
+    requests.push(init);
+    assert.ok(init.signal instanceof AbortSignal);
+    if (stalled) throw new DOMException('signal timed out', 'TimeoutError');
+    const texts = JSON.parse(JSON.parse(init.body).messages.at(-1).content);
+    return Response.json({ choices: [{ message: { role: 'assistant', content: JSON.stringify(dictionary(texts)) } }] });
+  };
+  const session = createPageSession({ engine: createEngine({ ...DEFAULT_SETTINGS, apiKey: key, fetch }) });
+  const translated = body('p1', 'The quick brown fox jumps over the lazy dog.');
+  const page = pageOf([translated, body('p2', 'Read the full report on our blog.')]);
+  applyTo(page, await session.translateBody([translated], ZH));
+
+  stalled = true;
+  const result = await session.translateBody([translated, body('p2', 'Read the full report on our blog.')], ZH);
+  applyTo(page, result);
+  assert.equal(requests.length, 2);
+  assert.match(result.notice, /超时/);
+  assert.equal(result.notice.includes(key), false);
+  assert.deepEqual(Object.fromEntries(page), {
+    p1: { text: 'The quick brown fox jumps over the lazy dog.', translation: '敏捷的棕色狐狸跳过了懒狗。' },
+    p2: { text: 'Read the full report on our blog.', translation: null },
+  });
+});
+
 function deferredEngine() {
   const pending = [];
   return {

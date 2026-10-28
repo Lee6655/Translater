@@ -3,6 +3,11 @@ import { languageByCode } from './languages.js';
 const COMPLETIONS_PATH = '/chat/completions';
 const TEMPERATURE = 0.2;
 const DEEPSEEK_HOST = 'api.deepseek.com';
+// Chrome 会终止 fetch 响应超过 30 秒还没到的扩展后台，超时要比它短，提示才来得及发回页面
+const REQUEST_TIMEOUT_MS = 25_000;
+const TIMEOUT_MESSAGE = '服务商太久没有回复，请求已超时，请稍后再试。';
+
+const isTimeout = (error) => error instanceof DOMException && error.name === 'TimeoutError';
 
 export class EngineError extends Error {
   constructor(kind, message, options) {
@@ -43,6 +48,7 @@ async function readTranslations(response, count) {
     const data = await response.json();
     translations = JSON.parse(data.choices[0].message.content);
   } catch (error) {
+    if (isTimeout(error)) throw new EngineError('timeout', TIMEOUT_MESSAGE, { cause: error });
     throw new EngineError('bad-response', '服务商的回复格式不对，请检查根地址和模型名。', { cause: error });
   }
   const valid =
@@ -76,8 +82,10 @@ export function createEngine({ baseUrl, apiKey, model, fetch }) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
           body: JSON.stringify(body),
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
       } catch (error) {
+        if (isTimeout(error)) throw new EngineError('timeout', TIMEOUT_MESSAGE, { cause: error });
         throw new EngineError('network', '连不上服务商，请检查网络和根地址。', { cause: error });
       }
       if (response.status === 401 || response.status === 403) {

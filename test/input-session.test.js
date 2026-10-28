@@ -141,6 +141,22 @@ test('请求失败时输入框保持触发前的文字，提示一句原因，�
   }
 });
 
+test('请求超时时输入框保持原文，提示一句超时，不自动重试', async () => {
+  const settings = { ...DEFAULT_SETTINGS, apiKey: KEY };
+  const requests = [];
+  const fetch = async (url, init) => {
+    requests.push(init);
+    assert.ok(init.signal instanceof AbortSignal);
+    throw new DOMException('signal timed out', 'TimeoutError');
+  };
+  const result = await run('你好', { engine: createEngine({ ...settings, fetch }), settings });
+  assert.equal(requests.length, 1);
+  assert.equal(result.replacement, null);
+  assert.match(result.message, /超时/);
+  assert.match(result.message, /^[^\n。！？]+。$/);
+  assert.equal(result.message.includes(KEY), false);
+});
+
 test('结果返回前输入框的文字已经改过，则不覆盖，也不提示失败', async () => {
   let current = '你好';
   const engine = {
