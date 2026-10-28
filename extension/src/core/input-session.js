@@ -1,4 +1,5 @@
 import { EngineError } from './engine.js';
+import { PAUSED_NOTICE, isPausedAt } from './pause.js';
 
 const LANGUAGE_COMMANDS = new Map([
   ['zh', 'zh-Hans'],
@@ -45,7 +46,8 @@ function splitAtMarker(body) {
   return { kept: body.slice(0, end), source: body.slice(end) };
 }
 
-export async function translateInput({ readText, settings, engine }) {
+export async function translateInput({ readText, settings, engine, pageUrl }) {
+  if (isPausedAt(pageUrl, settings.pausedHosts)) return { replacement: null, message: PAUSED_NOTICE };
   const original = readText();
   const { targetLanguage, body } = readCommand(original, settings.inputTargetLanguage);
   const { kept, source } = splitAtMarker(body);

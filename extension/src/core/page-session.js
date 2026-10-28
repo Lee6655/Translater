@@ -1,4 +1,5 @@
 import { EngineError } from './engine.js';
+import { PAUSED_NOTICE, isPausedAt } from './pause.js';
 
 const NOTHING_NEW = '没有需要翻译的新内容。';
 const COUNT_MISMATCH = '服务商返回的译文条数与原文对不上，这次没有插入译文。';
@@ -14,7 +15,8 @@ function worthSending(block) {
   return [...text].length >= 2 && !NUMBERS_ONLY.test(text);
 }
 
-export function createPageSession({ engine }) {
+// readPausedHosts 必须是同步的：发出前若先等一拍，连按 Alt+A 时第二下看不到「还在等译文」。
+export function createPageSession({ engine, pageUrl, readPausedHosts = () => [] }) {
   // 块 id → 'pending'（已发出、未返回）| 'inserted'（已插入译文）| 'unchanged'（服务商原样返回，这一页记为处理过）
   const states = new Map();
   // 每次恢复加一；发出时记下的值对不上，说明这次结果已被恢复作废
@@ -22,7 +24,11 @@ export function createPageSession({ engine }) {
 
   const hasTranslation = () => [...states.values()].some((state) => state !== 'unchanged');
 
+  // 凡是要向引擎要译文的动作都先过这一关
+  const paused = () => isPausedAt(pageUrl, readPausedHosts());
+
   async function translateBody(blocks, targetLanguage) {
+    if (paused()) return outcome({ notice: PAUSED_NOTICE });
     const fresh = blocks.filter((block) => worthSending(block) && !states.has(block.id));
     if (fresh.length === 0) return outcome({ notice: NOTHING_NEW });
 

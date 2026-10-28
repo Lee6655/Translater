@@ -5,4 +5,5 @@ export const DEFAULT_SETTINGS = Object.freeze({
   webTargetLanguage: 'zh-Hans',
   inputTargetLanguage: 'en',
   tripleSpace: true,
+  pausedHosts: Object.freeze([]),
 });

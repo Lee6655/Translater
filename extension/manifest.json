@@ -29,6 +29,7 @@
         "src/content/engine-proxy.js",
         "src/core/page-session.js",
         "src/core/input-session.js",
+        "src/core/pause.js",
         "src/core/settings.js",
         "src/core/engine.js",
         "src/core/languages.js"

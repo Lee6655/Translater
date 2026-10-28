@@ -26,9 +26,32 @@ function renderStatic() {
   }
 }
 
+function renderPausedHosts(pausedHosts) {
+  field('pausedHosts').replaceChildren(
+    ...pausedHosts.map((host) => {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '移除';
+      remove.addEventListener('click', async () => {
+        const { pausedHosts: current } = await loadSettings();
+        await saveSettings({ pausedHosts: current.filter((item) => item !== host) });
+      });
+      const item = document.createElement('li');
+      item.append(host, ' ', remove);
+      return item;
+    }),
+  );
+  field('noPausedHosts').hidden = pausedHosts.length > 0;
+}
+
 async function main() {
   renderStatic();
   const settings = await loadSettings();
+  renderPausedHosts(settings.pausedHosts);
+  // 工具栏菜单和这里的「移除」都只写存储，列表跟着存储重画
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.pausedHosts) renderPausedHosts(changes.pausedHosts.newValue ?? []);
+  });
   for (const id of FIELDS) {
     field(id).value = settings[id];
     field(id).addEventListener('change', () => saveSettings(readForm()));

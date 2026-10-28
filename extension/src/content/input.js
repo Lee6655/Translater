@@ -6,6 +6,7 @@ import { createEngineProxy } from './engine-proxy.js';
 const INPUT_SETTINGS = {
   inputTargetLanguage: DEFAULT_SETTINGS.inputTargetLanguage,
   tripleSpace: DEFAULT_SETTINGS.tripleSpace,
+  pausedHosts: DEFAULT_SETTINGS.pausedHosts,
 };
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'url', 'tel']);
 const PLAIN_TAGS = new Set(['DIV', 'P', 'BR', 'SPAN']);
@@ -85,7 +86,7 @@ async function translateField(field) {
     showHint(field, RICH_TEXT_HINT);
     return;
   }
-  const result = await translateInput({ readText: () => readText(field), settings, engine });
+  const result = await translateInput({ readText: () => readText(field), settings, engine, pageUrl: location.href });
   if (result.replacement !== null && !replaceText(field, result.replacement)) {
     showHint(field, RICH_TEXT_HINT);
     return;

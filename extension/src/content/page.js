@@ -1,4 +1,5 @@
 import { createPageSession } from '../core/page-session.js';
+import { DEFAULT_SETTINGS } from '../core/settings.js';
 import { createEngineProxy } from './engine-proxy.js';
 
 const TRANSLATION_TAG = 'duizhao-translation';
@@ -12,7 +13,20 @@ const SKIPPED_BLOCK = 'pre, code, form';
 // 在这些元素里面的 header / footer 只是文章自己的页眉页脚，算正文
 const SECTIONING = 'article, aside, main, nav, section, [role="main"]';
 
-const session = createPageSession({ engine: createEngineProxy() });
+// 只读暂停列表，密钥不进内容脚本（ADR 0001）。
+let pausedHosts = DEFAULT_SETTINGS.pausedHosts;
+const pausedHostsLoaded = chrome.storage.local.get({ pausedHosts }).then((stored) => {
+  pausedHosts = stored.pausedHosts;
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.pausedHosts) pausedHosts = changes.pausedHosts.newValue ?? DEFAULT_SETTINGS.pausedHosts;
+});
+
+const session = createPageSession({
+  engine: createEngineProxy(),
+  pageUrl: location.href,
+  readPausedHosts: () => pausedHosts,
+});
 const blockIds = new WeakMap();
 const blocksById = new Map();
 const insertedNodes = new Map();
@@ -110,6 +124,8 @@ const ACTIONS = {
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message?.type !== 'page-action' || sender.id !== chrome.runtime.id) return false;
   const { action, targetLanguage } = message;
-  ACTIONS[action](targetLanguage).then((result) => apply(result, targetLanguage));
+  pausedHostsLoaded
+    .then(() => ACTIONS[action](targetLanguage))
+    .then((result) => apply(result, targetLanguage));
   return false;
 });
