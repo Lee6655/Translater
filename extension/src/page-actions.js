@@ -9,6 +9,6 @@ export async function sendPageAction(tabId, action) {
     action,
     targetLanguage: webTargetLanguage,
     displayMode,
-    provider: { baseUrl, model },
+    endpoint: { baseUrl, model },
   });
 }

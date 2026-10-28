@@ -217,9 +217,9 @@ function watchLaterBlocks(targetLanguage) {
 }
 
 const ACTIONS = {
-  'alt-a': (targetLanguage, provider) => session.pressAltA(collectBlocks(), targetLanguage, provider),
-  'alt-w': (targetLanguage, provider) => session.pressAltW(collectBlocks(), targetLanguage, provider),
-  translate: (targetLanguage, provider) => session.translateBody(collectBlocks(), targetLanguage, provider),
+  'alt-a': (targetLanguage, endpoint) => session.pressAltA(collectBlocks(), targetLanguage, endpoint),
+  'alt-w': (targetLanguage, endpoint) => session.pressAltW(collectBlocks(), targetLanguage, endpoint),
+  translate: (targetLanguage, endpoint) => session.translateBody(collectBlocks(), targetLanguage, endpoint),
   restore: async () => session.restore(),
   'display-mode': async () => ({ insert: [], remove: [], notice: null }),
 };
@@ -227,11 +227,11 @@ const TRANSLATING = new Set(['alt-a', 'alt-w', 'translate']);
 
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message?.type !== 'page-action' || sender.id !== chrome.runtime.id) return false;
-  const { action, targetLanguage, displayMode, provider } = message;
+  const { action, targetLanguage, displayMode, endpoint } = message;
   session.setDisplayMode(displayMode);
   if (TRANSLATING.has(action)) watchLaterBlocks(targetLanguage);
   pausedHostsLoaded
-    .then(() => ACTIONS[action](targetLanguage, provider))
+    .then(() => ACTIONS[action](targetLanguage, endpoint))
     .then((result) => apply(result, targetLanguage));
   return false;
 });

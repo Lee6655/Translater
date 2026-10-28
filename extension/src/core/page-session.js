@@ -56,7 +56,7 @@ export function createPageSession({ engine, wait = sleep, pageUrl, readPausedHos
   let displayMode = 'bilingual';
   // 原文、目标语言、根地址、模型名 → 译文的 Promise（在途的也复用）。只在这次页面的内存里，恢复也不清。
   const memory = new Map();
-  // 「开着」时记下 { targetLanguage, provider }；关着是 null。只在这个会话里，刷新后的新会话从关着开始。
+  // 「开着」时记下 { targetLanguage, endpoint }；关着是 null。只在这个会话里，刷新后的新会话从关着开始。
   let live = null;
   // 正在等待合并的后来块；没有在等时是 null
   let arriving = null;
@@ -111,9 +111,9 @@ export function createPageSession({ engine, wait = sleep, pageUrl, readPausedHos
   const unseen = (blocks, fullPage) => blocks.filter((block) => worthSending(block, fullPage) && !states.has(block.id));
 
   // 结果已被恢复作废时返回 null
-  async function translateBlocks(fresh, { targetLanguage, provider }, fullPage) {
+  async function translateBlocks(fresh, { targetLanguage, endpoint }, fullPage) {
     const startedIn = generation;
-    const keyOf = (text) => JSON.stringify([text, targetLanguage, provider?.baseUrl, provider?.model]);
+    const keyOf = (text) => JSON.stringify([text, targetLanguage, endpoint?.baseUrl, endpoint?.model]);
     const unsent = new Map();
     for (const block of fresh) {
       states.set(block.id, 'pending');
@@ -150,10 +150,10 @@ export function createPageSession({ engine, wait = sleep, pageUrl, readPausedHos
     return { insert, notice };
   }
 
-  async function startTranslation(blocks, targetLanguage, provider, fullPage) {
+  async function startTranslation(blocks, targetLanguage, endpoint, fullPage) {
     if (paused()) return outcome({ notice: PAUSED_NOTICE });
     if (!isAllowed('web-translation')) return outcome({ notice: NOT_ALLOWED });
-    live = { targetLanguage, provider };
+    live = { targetLanguage, endpoint };
     const fresh = unseen(blocks, fullPage);
     if (fresh.length === 0) return outcome({ notice: NOTHING_NEW });
     const result = await translateBlocks(fresh, live, fullPage);
@@ -162,8 +162,8 @@ export function createPageSession({ engine, wait = sleep, pageUrl, readPausedHos
     return outcome({ insert, notice: notice ?? (insert.length > 0 ? null : NOTHING_NEW) });
   }
 
-  function translateBody(blocks, targetLanguage, provider) {
-    return startTranslation(blocks, targetLanguage, provider, false);
+  function translateBody(blocks, targetLanguage, endpoint) {
+    return startTranslation(blocks, targetLanguage, endpoint, false);
   }
 
   // 页面上后来出现的块：只在「开着」时译，用开着时的目标语言、根地址和模型名；按过 Alt+W 就按整页范围
@@ -199,17 +199,17 @@ export function createPageSession({ engine, wait = sleep, pageUrl, readPausedHos
   }
 
   // 还在等译文也算「有译文」，这样按 Alt+A 能作废尚未返回的结果
-  async function pressAltA(blocks, targetLanguage, provider) {
-    return hasTranslation() ? restore() : translateBody(blocks, targetLanguage, provider);
+  async function pressAltA(blocks, targetLanguage, endpoint) {
+    return hasTranslation() ? restore() : translateBody(blocks, targetLanguage, endpoint);
   }
 
   // ADR 0004：没有译文时整页翻译；只有正文译文时补上缺的区域；整页已译时恢复
-  async function pressAltW(blocks, targetLanguage, provider) {
+  async function pressAltW(blocks, targetLanguage, endpoint) {
     if (hasTranslation() && fullPageRequested) return restore();
     // 在记下「按过 Alt+W」之前拦住：否则已有正文译文时，取消暂停后再按 Alt+W 会恢复而不是补译
     if (paused()) return outcome({ notice: PAUSED_NOTICE });
     fullPageRequested = true;
-    return startTranslation(blocks, targetLanguage, provider, true);
+    return startTranslation(blocks, targetLanguage, endpoint, true);
   }
 
   function setDisplayMode(mode) {

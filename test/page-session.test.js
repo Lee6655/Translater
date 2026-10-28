@@ -391,8 +391,8 @@ test('目标语言、根地址或模型名换了，相同原文会重新请求',
     [ZH, { ...DEEPSEEK, baseUrl: 'https://llm.example.com/v1' }],
     [ZH, { ...DEEPSEEK, model: 'deepseek-pro' }],
   ];
-  for (const [targetLanguage, provider] of settingsList) {
-    await session.translateBody([body('p1', FOX)], targetLanguage, provider);
+  for (const [targetLanguage, endpoint] of settingsList) {
+    await session.translateBody([body('p1', FOX)], targetLanguage, endpoint);
     session.restore();
   }
   assert.equal(engine.calls.length, 4);
