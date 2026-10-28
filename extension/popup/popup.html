@@ -17,12 +17,24 @@
         padding: 0.4rem;
         font: inherit;
       }
+      fieldset {
+        margin: 0.5rem 0;
+        padding: 0.25rem 0.5rem 0.4rem;
+      }
+      fieldset label {
+        display: block;
+      }
     </style>
     <script type="module" src="popup.js"></script>
   </head>
   <body>
     <button type="button" data-action="translate">翻译</button>
     <button type="button" data-action="restore">恢复</button>
+    <fieldset>
+      <legend>显示方式</legend>
+      <label><input type="radio" name="displayMode" value="bilingual" /> 双语</label>
+      <label><input type="radio" name="displayMode" value="translation-only" /> 只显示译文</label>
+    </fieldset>
     <output id="status" role="status"></output>
   </body>
 </html>

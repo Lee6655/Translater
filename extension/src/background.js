@@ -61,6 +61,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 
 chrome.commands.onCommand.addListener((command, tab) => {
   if (command === 'body-translation') sendPageAction(tab.id, 'alt-a');
+  if (command === 'full-page-translation') sendPageAction(tab.id, 'alt-w');
   if (command === 'translate-input' && tab?.id !== undefined) {
     chrome.tabs.sendMessage(tab.id, { type: 'translate-input' });
   }
