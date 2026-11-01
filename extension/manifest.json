@@ -19,6 +19,12 @@
       "matches": ["http://*/*", "https://*/*"],
       "js": ["src/content/input-loader.js"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["src/content/selection-loader.js"],
+      "css": ["src/content/selection.css"],
+      "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
@@ -27,9 +33,12 @@
         "src/content/page.js",
         "src/content/page.css",
         "src/content/input.js",
+        "src/content/selection.js",
+        "src/content/selection.css",
         "src/content/engine-proxy.js",
         "src/core/page-session.js",
         "src/core/input-session.js",
+        "src/core/selection-session.js",
         "src/core/pause.js",
         "src/core/paywall.js",
         "src/core/settings.js",

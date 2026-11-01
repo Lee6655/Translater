@@ -1,0 +1,46 @@
+duizhao-selection-dot {
+  position: fixed;
+  z-index: 2147483646;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #3b82f6;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 35%);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+duizhao-selection-overlay {
+  position: fixed;
+  z-index: 2147483646;
+  max-width: min(28rem, calc(100vw - 24px));
+  max-height: min(40vh, 16rem);
+  overflow: auto;
+  margin: 0;
+  padding: 0.65em 0.85em;
+  border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
+  border-radius: 8px;
+  background: Canvas;
+  color: CanvasText;
+  font: 14px/1.5 system-ui, sans-serif;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 22%);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+duizhao-selection-notice {
+  position: fixed;
+  z-index: 2147483647;
+  right: 16px;
+  bottom: 16px;
+  max-width: 24rem;
+  padding: 0.6em 0.9em;
+  border-radius: 6px;
+  background: #222;
+  color: #fff;
+  font: 14px/1.5 system-ui, sans-serif;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+}
