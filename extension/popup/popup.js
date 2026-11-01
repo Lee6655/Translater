@@ -1,6 +1,7 @@
 import { isPausedAt, siteHost } from '../src/core/pause.js';
 import { sendPageAction } from '../src/page-actions.js';
 import { loadSettings, saveSettings } from '../src/storage.js';
+import { pauseButtonView } from './pause-button.js';
 
 async function sendToActiveTab(action) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -20,29 +21,42 @@ for (const button of document.querySelectorAll('button[data-action]')) {
 }
 
 async function setUpPause() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  // 只有普通网页能翻译，也只有它们能暂停；扩展对别的页面读不到地址。
-  if (!/^https?:/.test(tab?.url ?? '')) return;
   const button = document.getElementById('pause');
-  const host = siteHost(tab.url);
-  const render = (paused) => {
-    button.textContent = paused ? `取消暂停 ${host}` : `暂停 ${host}`;
-    button.hidden = false;
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const render = (pausedHosts) => {
+    const { text, disabled } = pauseButtonView(tab?.url, pausedHosts);
+    button.textContent = text;
+    button.disabled = disabled;
   };
-  render(isPausedAt(tab.url, (await loadSettings()).pausedHosts));
+  const { pausedHosts: initialPausedHosts } = await loadSettings();
+  render(initialPausedHosts);
+  // 只有普通网页能翻译，也只有它们能暂停；扩展对别的页面读不到地址，按钮已置灰并写明原因。
+  if (button.disabled) return;
+  const host = siteHost(tab.url);
 
   button.addEventListener('click', async () => {
     const { pausedHosts } = await loadSettings();
     const paused = isPausedAt(tab.url, pausedHosts);
-    await saveSettings({ pausedHosts: paused ? pausedHosts.filter((item) => item !== host) : [...pausedHosts, host] });
-    render(!paused);
+    const nextPausedHosts = paused ? pausedHosts.filter((item) => item !== host) : [...pausedHosts, host];
+    await saveSettings({ pausedHosts: nextPausedHosts });
+    render(nextPausedHosts);
     document.getElementById('status').value = paused
       ? `已取消暂停，${host} 上可以照常翻译。`
       : `已暂停，${host} 上的网页翻译和输入框翻译都不再发请求。`;
   });
 }
 
-setUpPause();
+setUpPause().catch((error) => {
+  const button = document.getElementById('pause');
+  button.textContent = '暂停功能加载失败';
+  button.disabled = true;
+  throw error;
+});
+
+document.getElementById('settings').addEventListener('click', async () => {
+  await chrome.runtime.openOptionsPage();
+  window.close();
+});
 
 const { displayMode } = await loadSettings();
 for (const radio of document.querySelectorAll('input[name="displayMode"]')) {

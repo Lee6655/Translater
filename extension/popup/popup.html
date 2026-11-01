@@ -17,6 +17,21 @@
         padding: 0.4rem;
         font: inherit;
       }
+      hr {
+        margin: 0.5rem 0 0.25rem;
+        border: 0;
+        border-top: 1px solid #ccc;
+      }
+      button.settings {
+        border: 0;
+        background: none;
+        color: #1a5fb4;
+        text-align: left;
+        cursor: pointer;
+      }
+      button.settings:hover {
+        text-decoration: underline;
+      }
       fieldset {
         margin: 0.5rem 0;
         padding: 0.25rem 0.5rem 0.4rem;
@@ -35,7 +50,9 @@
       <label><input type="radio" name="displayMode" value="bilingual" /> 双语</label>
       <label><input type="radio" name="displayMode" value="translation-only" /> 只显示译文</label>
     </fieldset>
-    <button type="button" id="pause" hidden></button>
+    <button type="button" id="pause" disabled>暂停当前网站</button>
     <output id="status" role="status"></output>
+    <hr />
+    <button type="button" id="settings" class="settings">⚙ 设置</button>
   </body>
 </html>
