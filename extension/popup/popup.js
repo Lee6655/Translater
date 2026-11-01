@@ -42,7 +42,7 @@ async function setUpPause() {
     render(nextPausedHosts);
     document.getElementById('status').value = paused
       ? `已取消暂停，${host} 上可以照常翻译。`
-      : `已暂停，${host} 上的网页翻译和输入框翻译都不再发请求。`;
+      : `已暂停，${host} 上的网页翻译、输入框翻译和划线翻译都不再发请求。`;
   });
 }
 

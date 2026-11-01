@@ -51,8 +51,17 @@
     </section>
 
     <section>
+      <h2>划线翻译</h2>
+      <label class="check">
+        <input id="selectionTranslate" type="checkbox" />
+        在页面正文划选文字后显示跟随点，点击后再翻译
+      </label>
+      <p class="hint">划线翻译共用上面「网页翻译的目标语言」。关掉后松手不再出现跟随点；不影响密钥、网页翻译和输入框翻译。</p>
+    </section>
+
+    <section>
       <h2>暂停的网站</h2>
-      <p class="hint">在工具栏菜单里暂停当前网站。暂停只按主机算（带端口时连端口），这些网站上网页翻译和输入框翻译都不发请求；密钥不受影响。</p>
+      <p class="hint">在工具栏菜单里暂停当前网站。暂停只按主机算（带端口时连端口），这些网站上网页翻译、输入框翻译和划线翻译都不发请求；密钥不受影响。</p>
       <ul id="pausedHosts"></ul>
       <p id="noPausedHosts" class="hint" hidden>没有暂停的网站。</p>
     </section>

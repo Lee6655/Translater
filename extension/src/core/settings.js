@@ -6,5 +6,6 @@ export const DEFAULT_SETTINGS = Object.freeze({
   displayMode: 'bilingual',
   inputTargetLanguage: 'en',
   tripleSpace: true,
+  selectionTranslate: true,
   pausedHosts: Object.freeze([]),
 });

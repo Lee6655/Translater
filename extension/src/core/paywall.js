@@ -1,4 +1,4 @@
-const ALLOWED = new Set(['web-translation', 'input-translation']);
+const ALLOWED = new Set(['web-translation', 'input-translation', 'selection-translation']);
 
 export const LATER_CAPABILITIES = Object.freeze([
   { id: 'pdf', label: 'PDF' },
@@ -6,7 +6,6 @@ export const LATER_CAPABILITIES = Object.freeze([
   { id: 'video-subtitles', label: '视频字幕' },
   { id: 'comics', label: '漫画' },
   { id: 'images', label: '图片' },
-  { id: 'selection', label: '划词' },
   { id: 'hover', label: '悬停' },
   { id: 'multi-device-sync', label: '多设备同步' },
 ]);

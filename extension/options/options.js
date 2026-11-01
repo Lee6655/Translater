@@ -3,7 +3,7 @@ import { LATER_CAPABILITIES } from '../src/core/paywall.js';
 import { loadSettings, saveSettings } from '../src/storage.js';
 
 const FIELDS = ['baseUrl', 'apiKey', 'model', 'webTargetLanguage', 'inputTargetLanguage'];
-const CHECKBOXES = ['tripleSpace'];
+const CHECKBOXES = ['tripleSpace', 'selectionTranslate'];
 
 const field = (id) => document.getElementById(id);
 
