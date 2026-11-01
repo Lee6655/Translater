@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { COPY_LABEL, COPIED_LABEL, clampCardDrag, copyTranslation, selectionCardParts } from '../extension/src/core/selection-card.js';
 import { createSelectionSession } from '../extension/src/core/selection-session.js';
 import { DEFAULT_SETTINGS } from '../extension/src/core/settings.js';
 
@@ -44,12 +45,87 @@ test('跨行正文选区在会话层会出跟随点', () => {
   assert.deepEqual(result, { showDot: true, notice: null, overlay: null });
 });
 
+test('浮层卡片各状态都带原文，只有成功态复制译文', async () => {
+  const source = 'Hello world\nsecond line';
+  assert.equal(COPY_LABEL, '复制译文');
+  assert.equal(COPIED_LABEL, '已复制');
+  assert.deepEqual(selectionCardParts({ kind: 'loading', source }), { source, showCopy: false });
+  assert.deepEqual(selectionCardParts({ kind: 'failure', source }), { source, showCopy: false });
+  assert.deepEqual(selectionCardParts({ kind: 'translation', source }), { source, showCopy: true });
+
+  const written = [];
+  assert.equal(await copyTranslation('你好', async (text) => {
+    written.push(text);
+  }), COPIED_LABEL);
+  assert.deepEqual(written, ['你好']);
+
+  const reason = '页面不允许写入剪贴板。';
+  assert.equal(await copyTranslation('你好', async () => {
+    throw new Error(reason);
+  }), reason);
+  await assert.rejects(copyTranslation('你好', async () => {
+    throw new Error('  ');
+  }));
+  await assert.rejects(copyTranslation('你好', async () => {
+    throw 'nope';
+  }));
+});
+
+test('浮层在视口内拖动时，左上角等于起点加上指针位移', () => {
+  assert.deepEqual(
+    clampCardDrag({
+      origin: { left: 100, top: 80 },
+      delta: { x: 40, y: -15 },
+      card: { width: 200, height: 120 },
+      viewport: { width: 800, height: 600 },
+    }),
+    { left: 140, top: 65 },
+  );
+});
+
+test('浮层拖到视口外时，整张卡片停在 8px 边距内', () => {
+  assert.deepEqual(
+    clampCardDrag({
+      origin: { left: 500, top: 400 },
+      delta: { x: 300, y: 300 },
+      card: { width: 200, height: 100 },
+      viewport: { width: 800, height: 600 },
+    }),
+    { left: 592, top: 492 },
+  );
+  assert.deepEqual(
+    clampCardDrag({
+      origin: { left: 20, top: 20 },
+      delta: { x: -100, y: -50 },
+      card: { width: 200, height: 100 },
+      viewport: { width: 800, height: 600 },
+    }),
+    { left: 8, top: 8 },
+  );
+});
+
+test('卡片比视口还大时，拖动钳制与贴选区的边距算法一致', () => {
+  // place()：Math.min(Math.max(value, 8), viewport - size - 8)
+  // 宽 200、视口宽 100 → 100 - 200 - 8 = -108；高 120、视口高 80 → 80 - 120 - 8 = -48
+  assert.deepEqual(
+    clampCardDrag({
+      origin: { left: 0, top: 0 },
+      delta: { x: 0, y: 0 },
+      card: { width: 200, height: 120 },
+      viewport: { width: 100, height: 80 },
+    }),
+    { left: -108, top: -48 },
+  );
+});
+
 test('划线模块的 import 闭包都在 web_accessible_resources 里', () => {
   const war = new Set(manifest.web_accessible_resources[0].resources);
   for (const path of [
     'src/content/selection.js',
+    'src/content/selection-overlay.css',
     'src/content/engine-proxy.js',
     'src/core/selection-session.js',
+    'src/core/selection-card.js',
     'src/core/settings.js',
     'src/core/engine.js',
     'src/core/pause.js',

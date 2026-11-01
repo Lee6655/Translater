@@ -1,3 +1,5 @@
+import { languageByCode } from '../core/languages.js';
+import { COPY_LABEL, COPIED_LABEL, VIEWPORT_MARGIN, clampCardDrag, copyTranslation, selectionCardParts } from '../core/selection-card.js';
 import { createSelectionSession } from '../core/selection-session.js';
 import { DEFAULT_SETTINGS } from '../core/settings.js';
 import { createEngineProxy } from './engine-proxy.js';
@@ -12,14 +14,25 @@ const DOT_TAG = 'duizhao-selection-dot';
 const OVERLAY_TAG = 'duizhao-selection-overlay';
 const NOTICE_TAG = 'duizhao-selection-notice';
 const NOTICE_MS = 4000;
+const COPY_ACK_MS = 1500;
 const OUR_UI = `${DOT_TAG}, ${OVERLAY_TAG}, ${NOTICE_TAG}`;
+
+const overlayStyles = new CSSStyleSheet();
+overlayStyles.replaceSync(await (await fetch(chrome.runtime.getURL('src/content/selection-overlay.css'))).text());
 
 const engine = createEngineProxy();
 let settings = { ...SETTINGS_DEFAULTS };
 let session = createSession();
 let anchor = null;
+// 浮层里的原文副本，取自出跟随点时的选区。会话意图仍只有译文。
+let overlaySource = '';
 let pressing = false;
 let noticeTimer = 0;
+let copyTimer = 0;
+// 正在拖的那张浮层。内容状态一变，paint() 会拆掉它并结束这次拖动。
+let drag = null;
+// 这次按下是在拖浮层。松手即使落在卡片外，也不当改划或点外面关闭。
+let dragGesture = false;
 
 function createSession() {
   return createSelectionSession({ engine, pageUrl: location.href, settings });
@@ -71,17 +84,29 @@ function selectionFacts() {
 
 function place(el, rect) {
   const gap = 6;
+  const margin = VIEWPORT_MARGIN;
   const width = el.offsetWidth || 14;
   const height = el.offsetHeight || 14;
-  const left = Math.min(Math.max(rect.right - width / 2, 8), innerWidth - width - 8);
+  const left = Math.min(Math.max(rect.right - width / 2, margin), innerWidth - width - margin);
   let top = rect.bottom + gap;
-  if (top + height > innerHeight - 8) top = Math.max(8, rect.top - height - gap);
-  if (top < 8) top = Math.min(rect.bottom + gap, innerHeight - height - 8);
+  if (top + height > innerHeight - margin) top = Math.max(margin, rect.top - height - gap);
+  if (top < margin) top = Math.min(rect.bottom + gap, innerHeight - height - margin);
   el.style.left = `${left}px`;
   el.style.top = `${top}px`;
 }
 
+function endDrag() {
+  if (!drag) return;
+  const { host, pointerId, move, up } = drag;
+  host.removeEventListener('pointermove', move);
+  host.removeEventListener('pointerup', up);
+  host.removeEventListener('pointercancel', up);
+  if (host.isConnected && host.hasPointerCapture(pointerId)) host.releasePointerCapture(pointerId);
+  drag = null;
+}
+
 function clearUi({ keepNotice = false } = {}) {
+  clearTimeout(copyTimer);
   document.querySelector(DOT_TAG)?.remove();
   document.querySelector(OVERLAY_TAG)?.remove();
   if (!keepNotice) {
@@ -110,6 +135,9 @@ async function translateFromDot(event) {
 }
 
 function paint(view) {
+  // 重画会拆掉旧浮层。拖开的位置只留在当前这张卡片上；
+  // 内容状态变化、关掉或重新划选都会走 place()，不记住上次拖到的位置。
+  endDrag();
   clearUi({ keepNotice: Boolean(view.notice) });
   if (view.notice) showNotice(view.notice);
 
@@ -125,24 +153,145 @@ function paint(view) {
   }
 
   if (view.overlay && anchor) {
-    const overlay = document.createElement(OVERLAY_TAG);
-    overlay.setAttribute('role', 'status');
-    if (view.overlay.kind === 'loading') overlay.textContent = '翻译中…';
-    else overlay.textContent = view.overlay.text ?? '';
+    const overlay = overlayElement(view.overlay, overlaySource);
     document.documentElement.append(overlay);
     place(overlay, anchor);
   }
+}
+
+function overlayElement({ kind, text }, source) {
+  const host = document.createElement(OVERLAY_TAG);
+  host.setAttribute('role', 'dialog');
+  host.setAttribute('aria-label', '划线翻译');
+  // 在浮层里按下鼠标不应清掉页面选区，否则会被当成改划而关掉浮层
+  host.addEventListener('mousedown', (event) => event.preventDefault());
+
+  const root = host.attachShadow({ mode: 'closed' });
+  root.adoptedStyleSheets = [overlayStyles];
+  const parts = selectionCardParts({ kind, source });
+  root.innerHTML = `
+    <div class="card">
+      <div class="bar">
+        <span class="brand"><span class="logo"></span>对照翻译</span>
+        <span class="direction"></span>
+        <button class="close" type="button" aria-label="关闭" title="关闭（Esc）">×</button>
+      </div>
+      <p class="source"></p>
+      <div class="body" role="status"></div>
+    </div>`;
+  root.querySelector('.source').textContent = parts.source ?? '';
+  root.querySelector('.direction').textContent = `自动检测 → ${languageByCode(settings.webTargetLanguage).label}`;
+  root.querySelector('.close').addEventListener('click', () => paint(session.dismiss()));
+
+  const body = root.querySelector('.body');
+  if (kind === 'loading') {
+    body.setAttribute('aria-busy', 'true');
+    body.insertAdjacentHTML(
+      'beforeend',
+      '<span class="hidden">翻译中…</span><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i>',
+    );
+  } else {
+    const content = document.createElement('div');
+    content.className = kind === 'failure' ? 'failure' : 'translation';
+    content.textContent = text ?? '';
+    body.append(content);
+  }
+
+  const card = root.querySelector('.card');
+  attachDrag(host, card);
+  if (parts.showCopy) {
+    card.classList.add('with-copy');
+    const foot = document.createElement('div');
+    foot.className = 'foot';
+    const button = document.createElement('button');
+    button.className = 'copy';
+    button.type = 'button';
+    button.textContent = COPY_LABEL;
+    const note = document.createElement('p');
+    note.className = 'copy-note';
+    note.setAttribute('role', 'status');
+    note.hidden = true;
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      showCopyResult(button, note, text ?? '');
+    });
+    foot.append(button, note);
+    card.append(foot);
+  }
+  return host;
+}
+
+function attachDrag(host, card) {
+  card.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    if (!(event.target instanceof Element) || event.target.closest('button')) return;
+
+    const box = host.getBoundingClientRect();
+    const origin = { left: box.left, top: box.top };
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const pointerId = event.pointerId;
+    const move = (ev) => {
+      if (!drag || ev.pointerId !== pointerId) return;
+      const next = clampCardDrag({
+        origin,
+        delta: { x: ev.clientX - startX, y: ev.clientY - startY },
+        card: { width: host.offsetWidth, height: host.offsetHeight },
+        viewport: { width: innerWidth, height: innerHeight },
+      });
+      host.style.left = `${next.left}px`;
+      host.style.top = `${next.top}px`;
+    };
+    const up = (ev) => {
+      if (!drag || ev.pointerId !== pointerId) return;
+      const cancelled = ev.type === 'pointercancel';
+      endDrag();
+      // pointercancel 后面通常没有 mouseup，不能把「松手在卡片外」的标记留到下一次真正的松开。
+      if (cancelled) dragGesture = false;
+    };
+
+    endDrag();
+    drag = { host, pointerId, move, up };
+    dragGesture = true;
+    host.addEventListener('pointermove', move);
+    host.addEventListener('pointerup', up);
+    host.addEventListener('pointercancel', up);
+    host.setPointerCapture(pointerId);
+  });
+}
+
+async function showCopyResult(button, note, translation) {
+  clearTimeout(copyTimer);
+  note.hidden = true;
+  note.textContent = '';
+  button.textContent = COPY_LABEL;
+  const message = await copyTranslation(translation, (value) => navigator.clipboard.writeText(value));
+  if (!button.isConnected) return;
+  if (message === COPIED_LABEL) {
+    button.textContent = COPIED_LABEL;
+    copyTimer = setTimeout(() => {
+      if (!button.isConnected) return;
+      button.textContent = COPY_LABEL;
+    }, COPY_ACK_MS);
+    return;
+  }
+  note.textContent = message;
+  note.hidden = false;
 }
 
 function evaluateRelease() {
   const facts = selectionFacts();
   if (!facts) {
     anchor = null;
+    overlaySource = '';
     paint(session.selectionChanged(null));
     return;
   }
   anchor = facts.rect;
-  paint(session.release(facts));
+  const view = session.release(facts);
+  overlaySource = view.showDot ? facts.text.trim() : '';
+  paint(view);
 }
 
 function rectInView(rect) {
@@ -161,6 +310,18 @@ document.addEventListener(
 document.addEventListener(
   'mouseup',
   (event) => {
+    if (dragGesture) {
+      endDrag();
+      pressing = false;
+      // 松开点可能在卡片外。别让这次松开变成改划，也别冒泡成点外面。
+      // 标记留到这次事件的微任务之后再清，免得紧跟着的 selectionchange 把浮层关掉。
+      event.preventDefault();
+      event.stopPropagation();
+      queueMicrotask(() => {
+        dragGesture = false;
+      });
+      return;
+    }
     if (isOurUi(event.target)) {
       pressing = false;
       return;
@@ -173,17 +334,20 @@ document.addEventListener(
 );
 
 document.addEventListener('selectionchange', () => {
-  if (pressing) return;
+  if (pressing || dragGesture) return;
   const facts = selectionFacts();
   if (!facts) {
     anchor = null;
+    overlaySource = '';
     paint(session.selectionChanged(null));
     return;
   }
   // 浮层打开时改划：按关闭旧浮层并按新选区重估
   if (session.snapshot().overlay) {
     anchor = facts.rect;
-    paint(session.selectionChanged(facts));
+    const view = session.selectionChanged(facts);
+    overlaySource = view.showDot ? facts.text.trim() : '';
+    paint(view);
   }
 });
 

@@ -14,21 +14,13 @@ duizhao-selection-dot {
 }
 
 duizhao-selection-overlay {
+  display: block;
   position: fixed;
   z-index: 2147483646;
-  max-width: min(28rem, calc(100vw - 24px));
-  max-height: min(40vh, 16rem);
-  overflow: auto;
   margin: 0;
-  padding: 0.65em 0.85em;
-  border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
-  border-radius: 8px;
-  background: Canvas;
-  color: CanvasText;
-  font: 14px/1.5 system-ui, sans-serif;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 22%);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 duizhao-selection-notice {

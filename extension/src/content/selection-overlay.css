@@ -1,0 +1,231 @@
+.card {
+  all: initial;
+  --bg: #fff;
+  --fg: #1f2329;
+  --muted: #8a8f99;
+  --line: rgb(0 0 0 / 8%);
+  --chip: #f2f3f5;
+  --hover: rgb(0 0 0 / 6%);
+  --skeleton: #eceef1;
+  --skeleton-shine: #f7f8fa;
+  --accent: #3b82f6;
+  --danger: #d93025;
+  --danger-bg: #fdecea;
+  display: block;
+  box-sizing: border-box;
+  width: min(400px, calc(100vw - 16px));
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.5 system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 14%), 0 2px 6px rgb(0 0 0 / 8%);
+  text-align: start;
+}
+
+@media (prefers-color-scheme: dark) {
+  .card {
+    --bg: #25272b;
+    --fg: #e8eaed;
+    --muted: #9aa0a6;
+    --line: rgb(255 255 255 / 10%);
+    --chip: #33363b;
+    --hover: rgb(255 255 255 / 8%);
+    --skeleton: #33363b;
+    --skeleton-shine: #3d4046;
+    --accent: #60a5fa;
+    --danger: #f28b82;
+    --danger-bg: rgb(242 139 130 / 12%);
+    box-shadow: 0 8px 28px rgb(0 0 0 / 50%);
+  }
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+  cursor: grab;
+}
+
+.bar:active {
+  cursor: grabbing;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.logo {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.direction {
+  margin-right: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--chip);
+  white-space: nowrap;
+}
+
+.close {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.body {
+  max-height: min(40vh, 16rem);
+  overflow: auto;
+  padding: 8px 14px 14px;
+}
+
+.translation {
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.skeleton {
+  display: block;
+  height: 12px;
+  margin: 6px 0 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--skeleton) 25%, var(--skeleton-shine) 50%, var(--skeleton) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s ease-in-out infinite;
+}
+
+.skeleton:last-child {
+  width: 60%;
+  margin-bottom: 2px;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+.failure {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.failure::before {
+  content: '!';
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--danger);
+  color: var(--bg);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.source {
+  margin: 0;
+  padding: 12px 14px 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  max-height: calc(1.5em * 3);
+  overflow: hidden;
+}
+
+.card.with-copy .body {
+  padding-bottom: 6px;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 0 8px 10px;
+}
+
+.copy {
+  all: unset;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.copy:hover {
+  background: var(--hover);
+}
+
+.copy:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.copy-note {
+  margin: 0;
+  flex: 1 1 10rem;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
