@@ -69,12 +69,12 @@ function selectionFacts() {
   };
 }
 
-function place(el, rect, { below = true } = {}) {
+function place(el, rect) {
   const gap = 6;
   const width = el.offsetWidth || 14;
   const height = el.offsetHeight || 14;
-  let left = Math.min(Math.max(rect.right - width / 2, 8), innerWidth - width - 8);
-  let top = below ? rect.bottom + gap : rect.top - height - gap;
+  const left = Math.min(Math.max(rect.right - width / 2, 8), innerWidth - width - 8);
+  let top = rect.bottom + gap;
   if (top + height > innerHeight - 8) top = Math.max(8, rect.top - height - gap);
   if (top < 8) top = Math.min(rect.bottom + gap, innerHeight - height - 8);
   el.style.left = `${left}px`;
@@ -100,6 +100,15 @@ function showNotice(message) {
   noticeTimer = setTimeout(() => notice.remove(), NOTICE_MS);
 }
 
+async function translateFromDot(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  const pending = session.translate();
+  // translate 在第一个 await 前同步进入 loading；先画出来再等结果
+  paint(session.snapshot());
+  paint(await pending);
+}
+
 function paint(view) {
   clearUi({ keepNotice: Boolean(view.notice) });
   if (view.notice) showNotice(view.notice);
@@ -112,11 +121,7 @@ function paint(view) {
     document.documentElement.append(dot);
     place(dot, anchor);
     dot.addEventListener('mousedown', (event) => event.preventDefault());
-    dot.addEventListener('click', async (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      paint(await session.translate());
-    });
+    dot.addEventListener('click', translateFromDot);
   }
 
   if (view.overlay && anchor) {
@@ -140,9 +145,8 @@ function evaluateRelease() {
   paint(session.release(facts));
 }
 
-function selectionStillInView() {
-  if (!anchor) return false;
-  return anchor.bottom > 0 && anchor.top < innerHeight && anchor.right > 0 && anchor.left < innerWidth;
+function rectInView(rect) {
+  return rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth;
 }
 
 document.addEventListener(
@@ -174,6 +178,12 @@ document.addEventListener('selectionchange', () => {
   if (!facts) {
     anchor = null;
     paint(session.selectionChanged(null));
+    return;
+  }
+  // 浮层打开时改划：按关闭旧浮层并按新选区重估
+  if (session.snapshot().overlay) {
+    anchor = facts.rect;
+    paint(session.selectionChanged(facts));
   }
 });
 
@@ -181,10 +191,10 @@ document.addEventListener(
   'keydown',
   (event) => {
     if (event.key !== 'Escape') return;
-    if (!session.snapshot().overlay && !session.snapshot().showDot) return;
+    // 规格只要求 Esc 关浮层，不要求用 Esc 消跟随点
+    if (!session.snapshot().overlay) return;
     event.stopPropagation();
     paint(session.dismiss());
-    clearUi();
   },
   true,
 );
@@ -193,8 +203,7 @@ document.addEventListener(
   'mousedown',
   (event) => {
     if (isOurUi(event.target)) return;
-    const { overlay } = session.snapshot();
-    if (!overlay) return;
+    if (!session.snapshot().overlay) return;
     paint(session.dismiss());
   },
   true,
@@ -203,11 +212,22 @@ document.addEventListener(
 window.addEventListener(
   'scroll',
   () => {
-    if (session.snapshot().overlay) return;
-    if (!session.snapshot().showDot) return;
-    if (selectionStillInView()) return;
-    anchor = null;
-    paint(session.scrolledOut());
+    const view = session.snapshot();
+    if (view.overlay || !view.showDot) return;
+    const facts = selectionFacts();
+    if (!facts) {
+      anchor = null;
+      paint(session.scrolledOut());
+      return;
+    }
+    anchor = facts.rect;
+    if (!rectInView(facts.rect)) {
+      anchor = null;
+      paint(session.scrolledOut());
+      return;
+    }
+    const dot = document.querySelector(DOT_TAG);
+    if (dot) place(dot, anchor);
   },
   true,
 );

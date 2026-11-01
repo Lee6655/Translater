@@ -53,9 +53,7 @@ test('划线开关关闭时松手不出点、不请求', () => {
 
 test('选区在 input、textarea、contenteditable 内不出点、不请求', () => {
   const { release, requests } = session();
-  for (const inEditable of [true]) {
-    assert.equal(release(body('Hello world', { inEditable })).showDot, false);
-  }
+  assert.equal(release(body('Hello world', { inEditable: true })).showDot, false);
   assert.equal(requests.length, 0);
 });
 
