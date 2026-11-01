@@ -1,0 +1,28 @@
+# Chrome extension: content scripts
+
+How to load and verify this unpacked extension so page-side behaviour (网页翻译、输入框翻译、划线翻译) matches the code on disk.
+
+## Reload then refresh
+
+After you change files under `extension/` or click **重新加载** on `chrome://extensions`:
+
+1. Confirm the extension points at this repo's `extension/` directory.
+2. **Refresh every tab** you will test (`http` / `https` pages, including `test/manual/article.html`).
+
+Chrome keeps the previous content-script world on already-open tabs. Reloading the extension alone does not reinject. A missing 跟随点, stale shortcut handler, or old CSS almost always means the tab was not refreshed after reload.
+
+New tabs opened after reload get the new scripts; that is not a substitute for refreshing tabs that were already open.
+
+## Manual check loop
+
+Load `extension/` via「加载已解压的扩展」, open `test/manual/article.html` (or any `http`/`https` page), then exercise the checklist on the open feature ticket under `.scratch/<feature>/issues/`. Ticket comments record known Chrome-only quirks (for example reload-then-refresh).
+
+`npm test` covers session seams with a fake engine. It does not load Chrome or reinject content scripts.
+
+## Pre-commit tests
+
+`.githooks/pre-commit` runs `npm test`. Enable once per clone (you run this; agents must not change git config):
+
+```sh
+git config core.hooksPath .githooks
+```
