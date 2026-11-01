@@ -25,3 +25,4 @@
 ## Comments
 
 - 2026-11-01：`feat(03)` 接入 `selection-loader` / `selection.js` / `selection.css`，复用 `translate` 消息与 `createSelectionSession`。最后一项手工验收留给 Chrome。`npm test` 96 通过。
+- 2026-11-01 诊断：重新加载扩展后，已打开的标签页仍是旧内容脚本；刷新页面后才会注入新代码，跟随点随即出现。手工验收前：重新加载扩展后务必刷新页面。
