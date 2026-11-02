@@ -1,17 +1,21 @@
 import { LANGUAGES } from '../src/core/languages.js';
 import { LATER_CAPABILITIES } from '../src/core/paywall.js';
+import { persistableSettings, providerForm, writeProviderForm } from '../src/core/settings.js';
 import { loadSettings, saveSettings } from '../src/storage.js';
 
-const FIELDS = ['baseUrl', 'apiKey', 'model', 'webTargetLanguage', 'inputTargetLanguage'];
-const CHECKBOXES = ['tripleSpace', 'selectionTranslate'];
+const CHECKBOXES = ['selectionTranslate'];
 
 const field = (id) => document.getElementById(id);
 
-function readForm() {
-  return {
-    ...Object.fromEntries(FIELDS.map((id) => [id, field(id).value.trim()])),
-    ...Object.fromEntries(CHECKBOXES.map((id) => [id, field(id).checked])),
-  };
+function renderProvider(settings) {
+  const form = providerForm(settings);
+  field('provider').value = settings.provider;
+  field('apiKey').value = form.apiKey;
+  field('baseUrl').value = form.baseUrl;
+  field('model').value = form.model;
+  field('endpointFields').hidden = !form.showEndpoint;
+  field('keyLink').hidden = form.keyUrl === '';
+  if (form.keyUrl) field('keyLink').href = form.keyUrl;
 }
 
 function renderStatic() {
@@ -46,19 +50,39 @@ function renderPausedHosts(pausedHosts) {
 
 async function main() {
   renderStatic();
-  const settings = await loadSettings();
+  let settings = await loadSettings();
   renderPausedHosts(settings.pausedHosts);
   // 工具栏菜单和这里的「移除」都只写存储，列表跟着存储重画
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.pausedHosts) renderPausedHosts(changes.pausedHosts.newValue ?? []);
   });
-  for (const id of FIELDS) {
+  renderProvider(settings);
+  const commitProvider = async () => {
+    settings = writeProviderForm(settings, {
+      provider: field('provider').value,
+      apiKey: field('apiKey').value,
+      baseUrl: field('baseUrl').value,
+      model: field('model').value,
+    });
+    renderProvider(settings);
+    await saveSettings(persistableSettings(settings));
+  };
+  for (const id of ['provider', 'apiKey', 'baseUrl', 'model']) {
+    field(id).addEventListener('change', () => commitProvider());
+  }
+  for (const id of ['webTargetLanguage', 'inputTargetLanguage']) {
     field(id).value = settings[id];
-    field(id).addEventListener('change', () => saveSettings(readForm()));
+    field(id).addEventListener('change', async () => {
+      await commitProvider();
+      await saveSettings({ [id]: field(id).value });
+    });
   }
   for (const id of CHECKBOXES) {
     field(id).checked = settings[id];
-    field(id).addEventListener('change', () => saveSettings(readForm()));
+    field(id).addEventListener('change', async () => {
+      await commitProvider();
+      await saveSettings({ [id]: field(id).checked });
+    });
   }
 
   field('toggleKey').addEventListener('click', () => {
@@ -72,7 +96,7 @@ async function main() {
     button.disabled = true;
     field('testResult').value = '正在测试…';
     try {
-      await saveSettings(readForm());
+      await commitProvider();
       const result = await chrome.runtime.sendMessage({ type: 'test-connection' });
       field('testResult').value = result.message;
     } catch (error) {

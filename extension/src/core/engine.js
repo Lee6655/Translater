@@ -46,22 +46,55 @@ function completionsUrl(baseUrl) {
   return url;
 }
 
-async function readTranslations(response, count) {
+const BALANCE_MESSAGE = '账户余额或套餐额度不足，请到服务商账户里充值或确认订阅额度。';
+const PLAN_MODEL_MESSAGE = '当前套餐用不了这个模型，请到服务商账户里确认套餐包含的模型。';
+const QUOTA_MESSAGE = '套餐额度已用完，请等额度恢复或到服务商账户里补充额度。';
+
+function presetProvider(provider) {
+  return provider === 'deepseek' || provider === 'minimax' || provider === 'kimi';
+}
+
+function errorCode(data) {
+  const raw = data?.base_resp?.status_code ?? data?.error?.code;
+  const code = typeof raw === 'number' ? raw : Number(raw);
+  return Number.isFinite(code) ? code : null;
+}
+
+async function errorData(response) {
+  try {
+    return JSON.parse(await response.text());
+  } catch {
+    return null;
+  }
+}
+
+function paymentError(status, code) {
+  if (code === 2061 || code === 2068 || code === 2069 || code === 2022) return PLAN_MODEL_MESSAGE;
+  if (status === 402 || code === 1008 || code === 2053) return BALANCE_MESSAGE;
+  if (code === 2056 || code === 2067) return QUOTA_MESSAGE;
+  return '';
+}
+
+function badResponseMessage(provider) {
+  return presetProvider(provider) ? '服务商的回复格式不对。' : '服务商的回复格式不对，请检查根地址和模型名。';
+}
+
+async function readTranslations(response, count, provider) {
   let translations;
   try {
     const data = await response.json();
     translations = JSON.parse(data.choices[0].message.content);
   } catch (error) {
     if (isTimeout(error)) throw new EngineError('timeout', TIMEOUT_MESSAGE, { cause: error });
-    throw new EngineError('bad-response', '服务商的回复格式不对，请检查根地址和模型名。', { cause: error });
+    throw new EngineError('bad-response', badResponseMessage(provider), { cause: error });
   }
   const valid = Array.isArray(translations) && translations.every((translation) => typeof translation === 'string');
-  if (!valid) throw new EngineError('bad-response', '服务商的回复格式不对，请检查根地址和模型名。');
+  if (!valid) throw new EngineError('bad-response', badResponseMessage(provider));
   if (translations.length !== count) throw countMismatchError();
   return translations;
 }
 
-export function createEngine({ baseUrl, apiKey, model, fetch }) {
+export function createEngine({ baseUrl, apiKey, model, provider, fetch }) {
   return {
     async translate(texts, targetLanguage) {
       if (!apiKey.trim()) {
@@ -70,13 +103,20 @@ export function createEngine({ baseUrl, apiKey, model, fetch }) {
       const url = completionsUrl(baseUrl);
       const body = {
         model,
-        temperature: TEMPERATURE,
         messages: [
           { role: 'system', content: systemPrompt(targetLanguage) },
           { role: 'user', content: JSON.stringify(texts) },
         ],
       };
-      if (url.hostname === DEEPSEEK_HOST) body.thinking = { type: 'disabled' };
+      if (provider === 'kimi') {
+        body.reasoning_effort = 'low';
+      } else if (provider === 'minimax') {
+        body.temperature = TEMPERATURE;
+        body.reasoning_effort = 'low';
+      } else {
+        body.temperature = TEMPERATURE;
+        if (url.hostname === DEEPSEEK_HOST) body.thinking = { type: 'disabled' };
+      }
 
       let response;
       try {
@@ -88,7 +128,8 @@ export function createEngine({ baseUrl, apiKey, model, fetch }) {
         });
       } catch (error) {
         if (isTimeout(error)) throw new EngineError('timeout', TIMEOUT_MESSAGE, { cause: error });
-        throw new EngineError('network', '连不上服务商，请检查网络和根地址。', { cause: error });
+        const network = presetProvider(provider) ? '连不上服务商，请检查网络。' : '连不上服务商，请检查网络和根地址。';
+        throw new EngineError('network', network, { cause: error });
       }
       if (response.status === 401 || response.status === 403) {
         throw new EngineError('invalid-key', '密钥无效，请检查后重新填写。');
@@ -97,9 +138,14 @@ export function createEngine({ baseUrl, apiKey, model, fetch }) {
         throw new EngineError('rate-limited', '请求太频繁，服务商暂时限流，请稍后再试。');
       }
       if (!response.ok) {
-        throw new EngineError('http', `服务商返回错误（HTTP ${response.status}），请检查根地址和模型名。`);
+        const payment = paymentError(response.status, errorCode(await errorData(response)));
+        if (payment) throw new EngineError('payment', payment);
+        const http = presetProvider(provider)
+          ? `服务商返回错误（HTTP ${response.status}）。`
+          : `服务商返回错误（HTTP ${response.status}），请检查根地址和模型名。`;
+        throw new EngineError('http', http);
       }
-      return readTranslations(response, texts.length);
+      return readTranslations(response, texts.length, provider);
     },
   };
 }

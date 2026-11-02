@@ -115,6 +115,89 @@ test('根地址是别的主机时不发送思考字段', async () => {
   }
 });
 
+test('选中 MiniMax 时请求发往国内根地址，用月套餐的 MiniMax-M3.1-Flash，思考调到最低档', async () => {
+  const { fetch, requests } = fakeFetch();
+  await run({
+    ...DEFAULT_SETTINGS,
+    provider: 'minimax',
+    baseUrl: 'https://api.minimax.cn/v1',
+    model: 'MiniMax-M3.1-Flash',
+    apiKey: KEY,
+  }, fetch);
+  assert.equal(requests[0].url, 'https://api.minimax.cn/v1/chat/completions');
+  assert.equal(requests[0].body.model, 'MiniMax-M3.1-Flash');
+  assert.equal(requests[0].body.reasoning_effort, 'low');
+  assert.equal('thinking' in requests[0].body, false);
+  assert.equal(requests[0].body.temperature, 0.2);
+});
+
+test('选中 Kimi 时走 Coding 订阅，推理强度为最低档，不带温度和思考开关', async () => {
+  const { fetch, requests } = fakeFetch();
+  await run({
+    ...DEFAULT_SETTINGS,
+    provider: 'kimi',
+    baseUrl: 'https://api.kimi.com/coding/v1',
+    model: 'kimi-for-coding',
+    apiKey: KEY,
+  }, fetch);
+  assert.equal(requests[0].url, 'https://api.kimi.com/coding/v1/chat/completions');
+  assert.equal(requests[0].body.model, 'kimi-for-coding');
+  assert.equal(requests[0].body.reasoning_effort, 'low');
+  assert.equal('temperature' in requests[0].body, false);
+  assert.equal('thinking' in requests[0].body, false);
+});
+
+test('HTTP 402 说明余额或套餐额度不足，不提密钥，也不叫人改根地址', async () => {
+  const body = { error: { message: `insufficient balance for key ${KEY}`, code: 1008 } };
+  const { fetch } = fakeFetch(() => Response.json(body, { status: 402 }));
+  const result = await run({
+    ...DEFAULT_SETTINGS,
+    provider: 'minimax',
+    baseUrl: 'https://api.minimax.cn/v1',
+    model: 'MiniMax-M3',
+    apiKey: KEY,
+  }, fetch);
+  assert.equal(result.ok, false);
+  assert.match(result.message, /余额|额度/);
+  assert.doesNotMatch(result.message, /根地址/);
+  assertOneSentenceWithoutKey(result.message);
+});
+
+test('套餐不含该模型时说明套餐，不把密钥说成无效', async () => {
+  const body = { base_resp: { status_code: 2068, status_msg: `plan cannot use model, key ${KEY}` } };
+  const { fetch } = fakeFetch(() => Response.json(body, { status: 402 }));
+  const result = await run({ ...DEFAULT_SETTINGS, provider: 'minimax', apiKey: KEY }, fetch);
+  assert.equal(result.ok, false);
+  assert.match(result.message, /套餐/);
+  assert.match(result.message, /模型/);
+  assert.doesNotMatch(result.message, /密钥无效/);
+  assertOneSentenceWithoutKey(result.message);
+});
+
+test('三家已知服务商失败时不叫人去改根地址和模型名，自定义仍会', async () => {
+  const preset = { ...DEFAULT_SETTINGS, provider: 'deepseek', apiKey: KEY };
+  const custom = {
+    ...DEFAULT_SETTINGS,
+    provider: 'custom',
+    baseUrl: 'https://llm.example.com/v1',
+    model: 'my-model',
+    apiKey: KEY,
+  };
+  const cases = [
+    ['断网', () => Promise.reject(new TypeError('Failed to fetch')), /网络/, /根地址/],
+    ['回复不是译文数组', () => Response.json({ choices: [{ message: { content: 'sure' } }] }), /格式/, /模型名/],
+    ['服务商出错', () => Response.json({ error: { message: 'nope' } }, { status: 500 }), /500/, /模型名/],
+  ];
+  for (const [name, respond, kept, dropped] of cases) {
+    const presetResult = await run(preset, fakeFetch(respond).fetch);
+    assert.match(presetResult.message, kept, name);
+    assert.doesNotMatch(presetResult.message, dropped, name);
+    const customResult = await run(custom, fakeFetch(respond).fetch);
+    assert.match(customResult.message, kept, `${name} 自定义`);
+    assert.match(customResult.message, dropped, `${name} 自定义`);
+  }
+});
+
 test('改过的根地址和模型名被使用，/chat/completions 只拼接一次', async () => {
   const cases = [
     ['https://llm.example.com/v1', 'https://llm.example.com/v1/chat/completions'],

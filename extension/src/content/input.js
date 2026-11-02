@@ -1,11 +1,10 @@
-import { createTripleSpace, translateInput } from '../core/input-session.js';
+import { isInputShortcut, translateInput } from '../core/input-session.js';
 import { DEFAULT_SETTINGS } from '../core/settings.js';
 import { createEngineProxy } from './engine-proxy.js';
 
 // 只读输入框翻译要用的键，密钥不进内容脚本（ADR 0001）。
 const INPUT_SETTINGS = {
   inputTargetLanguage: DEFAULT_SETTINGS.inputTargetLanguage,
-  tripleSpace: DEFAULT_SETTINGS.tripleSpace,
   pausedHosts: DEFAULT_SETTINGS.pausedHosts,
 };
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'url', 'tel']);
@@ -15,7 +14,6 @@ const HINT_MS = 4000;
 const RICH_TEXT_HINT = '这里有加粗、链接等格式，只改文字做不到，已保持原样。';
 
 const engine = createEngineProxy();
-const tripleSpace = createTripleSpace();
 let settings = { ...INPUT_SETTINGS };
 
 async function refreshSettings() {
@@ -94,26 +92,30 @@ async function translateField(field) {
   if (result.message) showHint(field, result.message);
 }
 
-window.addEventListener(
-  'keydown',
-  (event) => {
-    if (!settings.tripleSpace) return;
-    const field = editableField(focusedElement());
-    if (!field) return;
-    const plain = !event.isComposing && !event.repeat && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
-    if (!tripleSpace.press(plain ? event.key : '', event.timeStamp)) return;
-    event.preventDefault();
-    translateField(field);
-  },
-  true,
-);
-
 window.addEventListener('focusin', refreshSettings, true);
+
+let translating = false;
+
+function requestTranslate() {
+  const field = editableField(focusedElement());
+  if (!field || translating) return;
+  translating = true;
+  Promise.resolve(translateField(field)).finally(() => {
+    translating = false;
+  });
+}
+
+window.addEventListener('keydown', (event) => {
+  if (!isInputShortcut(event)) return;
+  if (!editableField(focusedElement())) return;
+  event.preventDefault();
+  event.stopPropagation();
+  requestTranslate();
+}, true);
 
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.type !== 'translate-input') return;
-  const field = editableField(focusedElement());
-  if (field) translateField(field);
+  requestTranslate();
 });
 
 refreshSettings();

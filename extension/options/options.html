@@ -11,11 +11,26 @@
 
     <section>
       <h2>服务商</h2>
-      <p class="hint">填写与 OpenAI 对话接口同形的接口。默认指向 DeepSeek 官方。</p>
+      <p class="hint">选一家服务商，填写密钥。选自定义才填写根地址和模型名。</p>
       <label>
-        接口根地址
-        <input id="baseUrl" type="url" spellcheck="false" autocomplete="off" />
+        服务商
+        <select id="provider">
+          <option value="deepseek">DeepSeek</option>
+          <option value="minimax">MiniMax</option>
+          <option value="kimi">Kimi</option>
+          <option value="custom">自定义</option>
+        </select>
       </label>
+      <div id="endpointFields" hidden>
+        <label>
+          根地址
+          <input id="baseUrl" type="url" spellcheck="false" autocomplete="off" />
+        </label>
+        <label>
+          模型名
+          <input id="model" type="text" spellcheck="false" autocomplete="off" />
+        </label>
+      </div>
       <label>
         密钥
         <span class="row">
@@ -23,10 +38,7 @@
           <button id="toggleKey" type="button">显示</button>
         </span>
       </label>
-      <label>
-        模型名
-        <input id="model" type="text" spellcheck="false" autocomplete="off" />
-      </label>
+      <p><a id="keyLink" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">申请密钥</a></p>
       <label>
         网页翻译的目标语言
         <select id="webTargetLanguage"></select>
@@ -43,11 +55,7 @@
         输入框翻译的目标语言
         <select id="inputTargetLanguage"></select>
       </label>
-      <label class="check">
-        <input id="tripleSpace" type="checkbox" />
-        约 0.4 秒内连按 3 次空格触发输入框翻译
-      </label>
-      <p class="hint">句首写 /ja、/zh、/zht、/en、/ko、/ru、/fr、/es 可以只为这一次换目标语言；写了 “ //” 时只翻译它右边的文字。</p>
+      <p class="hint">在输入框里按 <kbd>Alt+I</kbd>（Mac 上是 Option+I）把已经打好的文字换成目标语言。句首写 /ja、/zh、/zht、/en、/ko、/ru、/fr、/es 可以只为这一次换目标语言；写了 “ //” 时只翻译它右边的文字。</p>
     </section>
 
     <section>
@@ -71,15 +79,15 @@
       <ul>
         <li><kbd>Alt+A</kbd>（Mac 上是 Option+A）：页面没有译文时做正文翻译，已有译文时恢复。在 Chrome 的快捷键页（chrome://extensions/shortcuts）修改。</li>
         <li><kbd>Alt+W</kbd>（Mac 上是 Option+W）：页面没有译文时做整页翻译，连页眉、页脚、导航和侧栏一起译；只有正文译文时补上这些区域；整页已译时恢复。在 Chrome 的快捷键页（chrome://extensions/shortcuts）修改。</li>
-        <li>输入框翻译：<kbd>Alt+I</kbd>（Mac 上是 Option+I），在 Chrome 的快捷键页 chrome://extensions/shortcuts 修改；三击空格在上面「输入框翻译」里关。</li>
+        <li>输入框翻译：<kbd>Alt+I</kbd>（Mac 上是 Option+I），在 Chrome 的快捷键页 chrome://extensions/shortcuts 修改。</li>
       </ul>
     </section>
 
     <section>
       <h2>数据说明</h2>
       <ul>
-        <li>密钥只保存在这台电脑的浏览器里，不随 Chrome 同步到别的电脑。</li>
-        <li>要翻译的原文只发给你在上面填写的根地址所在的主机，不经过我们的服务器。</li>
+        <li>每家服务商的密钥分开保存在这台电脑的浏览器里，不随 Chrome 同步到别的电脑。</li>
+        <li>要翻译的原文只发给当前选中的服务商，不经过我们的服务器。</li>
         <li>本扩展没有使用统计。</li>
       </ul>
     </section>

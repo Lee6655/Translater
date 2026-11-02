@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createTripleSpace, translateInput } from '../extension/src/core/input-session.js';
+import { createTripleSpace, isInputShortcut, translateInput } from '../extension/src/core/input-session.js';
 import { createEngine } from '../extension/src/core/engine.js';
 import { DEFAULT_SETTINGS } from '../extension/src/core/settings.js';
 
@@ -178,13 +178,26 @@ test('约 0.4 秒内连按 3 次空格，第 3 次构成三击空格', () => {
   assert.deepEqual(pressAll([[' ', 1000], [' ', 1150], [' ', 1400]]), [false, false, true]);
 });
 
-test('3 次空格拉得超过 0.4 秒、或中间按了别的键，都不构成三击空格', () => {
-  assert.deepEqual(pressAll([[' ', 1000], [' ', 1200], [' ', 1401]]), [false, false, false]);
+test('相邻两下都在 0.4 秒内就算连按，整段可以长过 0.4 秒', () => {
+  assert.deepEqual(pressAll([[' ', 0], [' ', 300], [' ', 600]]), [false, false, true]);
+});
+
+test('相邻空格超过 0.4 秒、或中间按了别的键，都不构成三击空格；输入法插入的空事件不打断', () => {
+  assert.deepEqual(pressAll([[' ', 1000], [' ', 1200], [' ', 1601]]), [false, false, false]);
   assert.deepEqual(pressAll([[' ', 1000], ['a', 1100], [' ', 1150], [' ', 1200]]), [false, false, false, false]);
+  assert.deepEqual(pressAll([[' ', 0], [null, 100], [' ', 200], [' ', 300]]), [false, false, false, true]);
 });
 
 test('三击空格之后重新计数，第 4 次空格不再触发', () => {
   assert.deepEqual(pressAll([[' ', 0], [' ', 50], [' ', 100], [' ', 150]]), [false, false, true, false]);
+});
+
+test('输入框里的 Option+I 或 Alt+I 才是快捷键，带 Command 或正在组字时不算', () => {
+  const shortcut = { code: 'KeyI', altKey: true, shiftKey: false, ctrlKey: false, metaKey: false, repeat: false, isComposing: false };
+  assert.equal(isInputShortcut(shortcut), true);
+  assert.equal(isInputShortcut({ ...shortcut, metaKey: true }), false);
+  assert.equal(isInputShortcut({ ...shortcut, isComposing: true }), false);
+  assert.equal(isInputShortcut({ ...shortcut, code: 'KeyA' }), false);
 });
 
 test('引擎以外的异常不被吞掉', async () => {

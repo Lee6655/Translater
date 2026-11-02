@@ -17,15 +17,28 @@ const COMMAND_PATTERN = /^\/([a-z]+)(?:\s+|$)/i;
 const SEGMENT_MARKER = ' //';
 const TRIPLE_SPACE_MS = 400;
 
+export function isInputShortcut(event) {
+  return event.code === 'KeyI'
+    && event.altKey
+    && !event.shiftKey
+    && !event.ctrlKey
+    && !event.metaKey
+    && !event.repeat
+    && !event.isComposing;
+}
+
 export function createTripleSpace() {
   let times = [];
   return {
     press(key, time) {
+      if (key == null) return false;
       if (key !== ' ') {
         times = [];
         return false;
       }
-      times = [...times.filter((earlier) => time - earlier <= TRIPLE_SPACE_MS), time];
+      const last = times.at(-1);
+      if (last === undefined || time - last > TRIPLE_SPACE_MS) times = [time];
+      else times = [...times, time];
       if (times.length < 3) return false;
       times = [];
       return true;
