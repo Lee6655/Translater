@@ -1,5 +1,5 @@
 import { languageByCode } from '../core/languages.js';
-import { COPY_LABEL, COPIED_LABEL, VIEWPORT_MARGIN, clampCardDrag, copyTranslation, selectionCardParts } from '../core/selection-card.js';
+import { COPY_LABEL, COPIED_LABEL, VIEWPORT_MARGIN, clampCardDrag, copyTranslation, nodeInsideOverlay, overlayPointerIntent, selectionCardParts } from '../core/selection-card.js';
 import { createSelectionSession } from '../core/selection-session.js';
 import { DEFAULT_SETTINGS } from '../core/settings.js';
 import { createEngineProxy } from './engine-proxy.js';
@@ -33,6 +33,8 @@ let copyTimer = 0;
 let drag = null;
 // 这次按下是在拖浮层。松手即使落在卡片外，也不当改划或点外面关闭。
 let dragGesture = false;
+// 这次按下发生在浮层里。松手前的选区变化不算改划，也不关掉浮层。
+let overlayPointer = false;
 
 function createSession() {
   return createSelectionSession({ engine, pageUrl: location.href, settings });
@@ -163,8 +165,6 @@ function overlayElement({ kind, text }, source) {
   const host = document.createElement(OVERLAY_TAG);
   host.setAttribute('role', 'dialog');
   host.setAttribute('aria-label', '划线翻译');
-  // 在浮层里按下鼠标不应清掉页面选区，否则会被当成改划而关掉浮层
-  host.addEventListener('mousedown', (event) => event.preventDefault());
 
   const root = host.attachShadow({ mode: 'closed' });
   root.adoptedStyleSheets = [overlayStyles];
@@ -198,7 +198,13 @@ function overlayElement({ kind, text }, source) {
   }
 
   const card = root.querySelector('.card');
-  attachDrag(host, card);
+  // 只有正文划选放行鼠标默认行为。标题栏、按钮和留白仍按下不改页面选区，避免被当成改划关掉浮层。
+  card.addEventListener('mousedown', (event) => {
+    overlayPointer = true;
+    if (overlayPointerIntent(elementPath(event)) === 'select') return;
+    event.preventDefault();
+  });
+  attachDrag(host, root.querySelector('.bar'));
   if (parts.showCopy) {
     card.classList.add('with-copy');
     const foot = document.createElement('div');
@@ -222,10 +228,28 @@ function overlayElement({ kind, text }, source) {
   return host;
 }
 
-function attachDrag(host, card) {
-  card.addEventListener('pointerdown', (event) => {
+function elementPath(event) {
+  const path = [];
+  for (const node of event.composedPath()) {
+    if (!(node instanceof Element)) continue;
+    path.push({ tag: node.localName, classes: [...node.classList] });
+  }
+  return path;
+}
+
+function selectionAnchoredInOverlay() {
+  const host = document.querySelector(OVERLAY_TAG);
+  const selection = getSelection();
+  if (!host || !selection) return false;
+  const nodes = [selection.anchorNode, selection.focusNode];
+  if (selection.rangeCount > 0) nodes.push(selection.getRangeAt(0).commonAncestorContainer);
+  return nodes.some((node) => node && nodeInsideOverlay(node, host));
+}
+
+function attachDrag(host, bar) {
+  bar.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
-    if (!(event.target instanceof Element) || event.target.closest('button')) return;
+    if (overlayPointerIntent(elementPath(event)) !== 'drag') return;
 
     const box = host.getBoundingClientRect();
     const origin = { left: box.left, top: box.top };
@@ -247,6 +271,7 @@ function attachDrag(host, card) {
       if (!drag || ev.pointerId !== pointerId) return;
       const cancelled = ev.type === 'pointercancel';
       endDrag();
+      overlayPointer = false;
       // pointercancel 后面通常没有 mouseup，不能把「松手在卡片外」的标记留到下一次真正的松开。
       if (cancelled) dragGesture = false;
     };
@@ -301,6 +326,11 @@ function rectInView(rect) {
 document.addEventListener(
   'mousedown',
   (event) => {
+    // 标题栏拖动会在 pointerdown 里抢走指针，随后的 mousedown 落在宿主上，卡片里的监听收不到。
+    if (dragGesture) {
+      event.preventDefault();
+      return;
+    }
     if (isOurUi(event.target)) return;
     pressing = true;
   },
@@ -312,6 +342,7 @@ document.addEventListener(
   (event) => {
     if (dragGesture) {
       endDrag();
+      overlayPointer = false;
       pressing = false;
       // 松开点可能在卡片外。别让这次松开变成改划，也别冒泡成点外面。
       // 标记留到这次事件的微任务之后再清，免得紧跟着的 selectionchange 把浮层关掉。
@@ -322,8 +353,12 @@ document.addEventListener(
       });
       return;
     }
-    if (isOurUi(event.target)) {
+    if (overlayPointer || isOurUi(event.target)) {
       pressing = false;
+      // 同一次松开触发的 selectionchange 仍算浮层内操作；锚点留在浮层里时之后也不会当成改划。
+      queueMicrotask(() => {
+        overlayPointer = false;
+      });
       return;
     }
     pressing = false;
@@ -334,7 +369,7 @@ document.addEventListener(
 );
 
 document.addEventListener('selectionchange', () => {
-  if (pressing || dragGesture) return;
+  if (pressing || dragGesture || overlayPointer || selectionAnchoredInOverlay()) return;
   const facts = selectionFacts();
   if (!facts) {
     anchor = null;

@@ -4,7 +4,15 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { COPY_LABEL, COPIED_LABEL, clampCardDrag, copyTranslation, selectionCardParts } from '../extension/src/core/selection-card.js';
+import {
+  COPY_LABEL,
+  COPIED_LABEL,
+  clampCardDrag,
+  copyTranslation,
+  nodeInsideOverlay,
+  overlayPointerIntent,
+  selectionCardParts,
+} from '../extension/src/core/selection-card.js';
 import { createSelectionSession } from '../extension/src/core/selection-session.js';
 import { DEFAULT_SETTINGS } from '../extension/src/core/settings.js';
 
@@ -69,6 +77,40 @@ test('浮层卡片各状态都带原文，只有成功态复制译文', async ()
   await assert.rejects(copyTranslation('你好', async () => {
     throw 'nope';
   }));
+});
+
+test('标题栏可以拖，关闭和复制按钮不拖，正文划选不拖', () => {
+  const bar = { tag: 'div', classes: ['bar'] };
+  const brand = { tag: 'span', classes: ['brand'] };
+  const close = { tag: 'button', classes: ['close'] };
+  const source = { tag: 'p', classes: ['source'] };
+  const translation = { tag: 'div', classes: ['translation'] };
+  const failure = { tag: 'div', classes: ['failure'] };
+  const note = { tag: 'p', classes: ['copy-note'] };
+  const copy = { tag: 'button', classes: ['copy'] };
+  const padding = { tag: 'div', classes: ['body'] };
+
+  assert.equal(overlayPointerIntent([brand, bar]), 'drag');
+  assert.equal(overlayPointerIntent([bar]), 'drag');
+  assert.equal(overlayPointerIntent([close, bar]), 'inert');
+  assert.equal(overlayPointerIntent([copy]), 'inert');
+  assert.equal(overlayPointerIntent([source]), 'select');
+  assert.equal(overlayPointerIntent([translation]), 'select');
+  assert.equal(overlayPointerIntent([failure]), 'select');
+  assert.equal(overlayPointerIntent([note]), 'select');
+  assert.equal(overlayPointerIntent([padding]), 'inert');
+});
+
+test('浮层阴影里的选区锚点算在浮层内，页面正文不算', () => {
+  const host = { parentNode: null };
+  const shadow = { parentNode: null, host };
+  const text = { parentNode: { parentNode: shadow } };
+  assert.equal(nodeInsideOverlay(text, host), true);
+  assert.equal(nodeInsideOverlay(host, host), true);
+
+  const pageText = { parentNode: { parentNode: null } };
+  assert.equal(nodeInsideOverlay(pageText, host), false);
+  assert.equal(nodeInsideOverlay(null, host), false);
 });
 
 test('浮层在视口内拖动时，左上角等于起点加上指针位移', () => {

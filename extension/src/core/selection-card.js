@@ -23,6 +23,35 @@ export function selectionCardParts({ kind, source }) {
   };
 }
 
+const SELECTABLE_TEXT = new Set(['source', 'translation', 'failure', 'copy-note']);
+
+// path 从指针下的节点向外，每项 { tag, classes }。
+// drag：标题栏拖动。select：正文可划选。inert：按钮或留白，按下不改页面选区。
+export function overlayPointerIntent(path) {
+  let titleBar = false;
+  let selectableText = false;
+  for (const node of path) {
+    if (node.tag === 'button') return 'inert';
+    for (const name of node.classes ?? []) {
+      if (name === 'bar') titleBar = true;
+      if (SELECTABLE_TEXT.has(name)) selectableText = true;
+    }
+  }
+  if (titleBar) return 'drag';
+  if (selectableText) return 'select';
+  return 'inert';
+}
+
+// 闭合阴影的 parentNode 到阴影根为止，再经 host 才到浮层宿主。
+export function nodeInsideOverlay(node, host) {
+  let current = node;
+  while (current) {
+    if (current === host) return true;
+    current = current.parentNode ?? current.host ?? null;
+  }
+  return false;
+}
+
 // 有原因就交回浮层显示；没有可读原因的异常原样抛出，不吞掉。
 export async function copyTranslation(text, writeText) {
   try {
