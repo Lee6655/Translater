@@ -211,7 +211,8 @@
   padding: 0 8px 10px;
 }
 
-.copy {
+.copy,
+.speak {
   all: unset;
   padding: 2px 6px;
   border-radius: 6px;
@@ -222,12 +223,27 @@
   cursor: pointer;
 }
 
-.copy:hover {
+.copy:hover,
+.speak:hover {
   background: var(--hover);
 }
 
-.copy:focus-visible {
+.copy:focus-visible,
+.speak:focus-visible {
   outline: 2px solid var(--accent);
+}
+
+.hit {
+  display: inline-flex;
+}
+
+.speak.is-muted {
+  color: var(--muted);
+  cursor: default;
+}
+
+.speak.is-muted:hover {
+  background: transparent;
 }
 
 .copy-note {

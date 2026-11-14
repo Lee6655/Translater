@@ -42,6 +42,7 @@
         "src/core/input-session.js",
         "src/core/selection-session.js",
         "src/core/selection-card.js",
+        "src/core/selection-speech.js",
         "src/core/pause.js",
         "src/core/paywall.js",
         "src/core/settings.js",

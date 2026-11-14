@@ -1,0 +1,917 @@
+<!doctype html>
+<!-- 原型，可丢弃。三套选区朗读的摆法，用 ?variant= 切换，放在一篇文章页上。2026-11-14 选用 A（底栏文字）。B、C 只留在这页里对照。 -->
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>选区朗读原型</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page: #f4f5f7;
+        --ink: #1f2329;
+        --paper: #fff;
+        --quiet: #5c6570;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page: #16181c;
+          --ink: #e8eaed;
+          --paper: #22252a;
+          --quiet: #aeb6c2;
+        }
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        background: var(--page);
+        color: var(--ink);
+        font: 17px/1.7 "Iowan Old Style", Palatino, "Palatino Linotype", "Songti SC", serif;
+      }
+
+      .banner {
+        margin: 0;
+        padding: 10px 16px;
+        background: #111;
+        color: #fff;
+        font: 13px/1.5 system-ui, sans-serif;
+        text-align: center;
+      }
+
+      article {
+        width: min(38rem, calc(100% - 32px));
+        margin: 32px auto 160px;
+        padding: 28px 32px 40px;
+        background: var(--paper);
+        border-radius: 12px;
+      }
+
+      h1 {
+        margin: 0 0 12px;
+        font-size: 1.7rem;
+        line-height: 1.25;
+      }
+
+      .kicker {
+        margin: 0 0 18px;
+        color: var(--quiet);
+        font: 13px/1.4 system-ui, sans-serif;
+      }
+
+      p { margin: 0 0 1em; }
+
+      mark {
+        background: rgb(59 130 246 / 28%);
+        color: inherit;
+      }
+
+      #dot {
+        position: fixed;
+        z-index: 20;
+        width: 14px;
+        height: 14px;
+        border: 2px solid #fff;
+        border-radius: 50%;
+        background: #3b82f6;
+        box-shadow: 0 1px 4px rgb(0 0 0 / 35%);
+        cursor: pointer;
+      }
+
+      #card-host {
+        position: fixed;
+        z-index: 21;
+        top: 0;
+        left: 0;
+      }
+
+      .card {
+        all: initial;
+        --bg: #fff;
+        --fg: #1f2329;
+        --muted: #8a8f99;
+        --line: rgb(0 0 0 / 8%);
+        --chip: #f2f3f5;
+        --hover: rgb(0 0 0 / 6%);
+        --skeleton: #eceef1;
+        --skeleton-shine: #f7f8fa;
+        --accent: #3b82f6;
+        --danger: #d93025;
+        --danger-bg: #fdecea;
+        display: block;
+        box-sizing: border-box;
+        width: min(400px, calc(100vw - 16px));
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--bg);
+        color: var(--fg);
+        font: 14px/1.5 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+        box-shadow: 0 8px 28px rgb(0 0 0 / 14%), 0 2px 6px rgb(0 0 0 / 8%);
+        text-align: start;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        .card {
+          --bg: #25272b;
+          --fg: #e8eaed;
+          --muted: #9aa0a6;
+          --line: rgb(255 255 255 / 10%);
+          --chip: #33363b;
+          --hover: rgb(255 255 255 / 8%);
+          --skeleton: #33363b;
+          --skeleton-shine: #3d4046;
+          --accent: #60a5fa;
+          --danger: #f28b82;
+          --danger-bg: rgb(242 139 130 / 12%);
+          box-shadow: 0 8px 28px rgb(0 0 0 / 50%);
+        }
+      }
+
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 8px 8px 14px;
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+        color: var(--muted);
+        user-select: none;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 600;
+        color: var(--fg);
+      }
+
+      .logo {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+
+      .direction {
+        margin-right: auto;
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: var(--chip);
+        white-space: nowrap;
+      }
+
+      .close,
+      .icon-speak,
+      .speak,
+      .copy,
+      .big-play {
+        all: unset;
+        cursor: pointer;
+      }
+
+      .close,
+      .icon-speak {
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        color: var(--muted);
+      }
+
+      .close { font-size: 18px; line-height: 1; }
+
+      .close:hover,
+      .icon-speak:hover,
+      .speak:hover,
+      .copy:hover,
+      .big-play:hover { background: var(--hover); }
+
+      .close:focus-visible,
+      .icon-speak:focus-visible,
+      .speak:focus-visible,
+      .copy:focus-visible,
+      .big-play:focus-visible { outline: 2px solid var(--accent); }
+
+      .icon-speak.is-on {
+        background: var(--accent);
+        color: #fff;
+      }
+
+      .icon-speak.is-on:hover { background: var(--accent); }
+
+      .body {
+        max-height: min(40vh, 16rem);
+        overflow: auto;
+        padding: 8px 14px 14px;
+      }
+
+      .card.has-actions .body { padding-bottom: 6px; }
+
+      .translation {
+        font-size: 15px;
+        line-height: 1.7;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .skeleton {
+        display: block;
+        height: 12px;
+        margin: 6px 0 12px;
+        border-radius: 6px;
+        background: linear-gradient(90deg, var(--skeleton) 25%, var(--skeleton-shine) 50%, var(--skeleton) 75%);
+        background-size: 200% 100%;
+        animation: shimmer 1.2s ease-in-out infinite;
+      }
+
+      .skeleton:last-child { width: 60%; margin-bottom: 2px; }
+
+      .hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+
+      @keyframes shimmer {
+        from { background-position: 100% 0; }
+        to { background-position: -100% 0; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .skeleton { animation: none; }
+      }
+
+      .failure {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: var(--danger-bg);
+        color: var(--danger);
+        overflow-wrap: anywhere;
+      }
+
+      .failure::before {
+        content: "!";
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 16px;
+        height: 16px;
+        margin-top: 2px;
+        border-radius: 50%;
+        background: var(--danger);
+        color: var(--bg);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .source,
+      .translation,
+      .failure,
+      .note {
+        cursor: text;
+        user-select: text;
+      }
+
+      .source {
+        margin: 0;
+        padding: 12px 14px 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        line-clamp: 3;
+        max-height: calc(1.5em * 3);
+        overflow: hidden;
+      }
+
+      .source-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px 14px 0;
+      }
+
+      .source-row .source {
+        flex: 1;
+        padding: 2px 0 0;
+      }
+
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        padding: 4px 8px 10px;
+      }
+
+      .speak,
+      .copy {
+        padding: 2px 6px;
+        border-radius: 6px;
+        color: var(--accent);
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.5;
+      }
+
+      .hit { display: inline-flex; }
+
+      .is-muted {
+        color: var(--muted);
+        cursor: default;
+      }
+
+      .is-muted:hover { background: transparent; }
+
+      .note {
+        margin: 0;
+        flex: 1 1 10rem;
+        color: var(--danger);
+        font-size: 12px;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+
+      .big-play {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--accent);
+        color: #fff;
+      }
+
+      .big-play:hover { background: var(--accent); filter: brightness(1.05); }
+
+      .big-play.is-muted {
+        background: var(--chip);
+        color: var(--muted);
+        filter: none;
+      }
+
+      .tri {
+        width: 0;
+        height: 0;
+        border-style: solid;
+        border-width: 7px 0 7px 12px;
+        border-color: transparent transparent transparent currentColor;
+        margin-left: 3px;
+      }
+
+      .sq {
+        width: 10px;
+        height: 10px;
+        background: currentColor;
+        border-radius: 1px;
+      }
+
+      .icon-speak .tri { border-width: 5px 0 5px 8px; margin-left: 2px; }
+      .icon-speak .sq { width: 8px; height: 8px; }
+
+      #panel,
+      #switcher {
+        position: fixed;
+        z-index: 30;
+        font: 13px/1.4 system-ui, sans-serif;
+      }
+
+      #panel {
+        left: 16px;
+        bottom: 16px;
+        width: min(280px, calc(100vw - 32px));
+        padding: 12px;
+        border-radius: 12px;
+        background: #111;
+        color: #fff;
+        box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
+      }
+
+      #panel p {
+        margin: 10px 0 6px;
+        color: #bbb;
+        font-size: 11px;
+        letter-spacing: 0.04em;
+      }
+
+      #panel p:first-child { margin-top: 0; }
+
+      #panel .row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+      #panel button,
+      #switcher button {
+        all: unset;
+        cursor: pointer;
+        border-radius: 999px;
+        padding: 3px 8px;
+        background: #2a2a2a;
+        color: #fff;
+      }
+
+      #panel button[aria-pressed="true"] { background: #3b82f6; }
+
+      #readout {
+        margin: 10px 0 0;
+        white-space: pre-wrap;
+        color: #d5d5d5;
+        font: 12px/1.45 ui-monospace, monospace;
+      }
+
+      @media (max-width: 640px) {
+        #panel { bottom: 72px; }
+      }
+
+      #switcher {
+        left: 50%;
+        bottom: 16px;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px;
+        border-radius: 999px;
+        background: #111;
+        color: #fff;
+        box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
+      }
+
+      #switcher button {
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        text-align: center;
+        font-size: 16px;
+      }
+
+      #switcher-label {
+        min-width: 9rem;
+        text-align: center;
+        font-weight: 650;
+      }
+    </style>
+  </head>
+  <body>
+    <p class="banner">
+      原型，不是扩展本身。看选区朗读在浮层里怎么摆。A 是已经定下的底栏「朗读」。B、C 是另外两种摆法。左右方向键切换。点「朗读」会用本机英语语音出声。
+    </p>
+    <article>
+      <p class="kicker">Example News · 用来看浮层会不会挡住正文</p>
+      <h1>Why foxes jump over lazy dogs</h1>
+      <p>The page around the card is ordinary reading, so the overlay can be judged against real text.</p>
+      <p><mark id="sel"></mark></p>
+      <p>The paragraph under the selection stays put. A card that covers this line is in the way.</p>
+    </article>
+    <button id="dot" type="button" hidden aria-label="划线翻译"></button>
+    <div id="card-host" hidden></div>
+    <aside id="panel">
+      <p>浮层</p>
+      <div class="row">
+        <button type="button" data-kind="translation">译文已到</button>
+        <button type="button" data-kind="loading">翻译中</button>
+        <button type="button" data-kind="failure">失败</button>
+      </div>
+      <p>选区</p>
+      <div class="row">
+        <button type="button" data-sample="sentence">英文长句</button>
+        <button type="button" data-sample="word">英文单词</button>
+        <button type="button" data-sample="zh">中文</button>
+        <button type="button" data-sample="mix">中英夹杂</button>
+        <button type="button" data-sample="cafe">带音符</button>
+        <button type="button" data-sample="bonjour">像英文的词</button>
+      </div>
+      <pre id="readout"></pre>
+    </aside>
+    <div id="switcher">
+      <button type="button" id="prev" aria-label="上一套">←</button>
+      <div id="switcher-label"></div>
+      <button type="button" id="next" aria-label="下一套">→</button>
+    </div>
+    <script>
+      const VARIANTS = [
+        { id: 'A', name: '底栏文字' },
+        { id: 'B', name: '原文旁边' },
+        { id: 'C', name: '标题栏' },
+      ];
+
+      const SAMPLES = [
+        {
+          id: 'sentence',
+          label: '英文长句',
+          source: 'The quick brown fox jumps over the lazy dog. Foxes are curious animals, and some of them live in cities, where they listen for the quiet hours after midnight. Nature does not hurry, yet everything is accomplished.',
+          translation: '敏捷的棕狐跳过那只懒狗。狐狸生性好奇，有些就住在城里，专等午夜过后那段安静的时间。自然从不匆忙，一切却都已完成。',
+        },
+        { id: 'word', label: '英文单词', source: 'ephemeral', translation: '转瞬即逝的' },
+        { id: 'zh', label: '中文', source: '你好', translation: 'Hello' },
+        { id: 'mix', label: '中英夹杂', source: 'Hello 世界', translation: '你好，世界' },
+        { id: 'cafe', label: '带音符', source: 'café', translation: '咖啡馆' },
+        { id: 'bonjour', label: '像英文的词', source: 'Bonjour', translation: '你好' },
+      ];
+
+      const FAILURE = '还没有填写密钥，请先在设置里填写密钥。';
+      const UNSPOKEN = '这段读不出来。';
+      const NOT_ENGLISH = '这段不是英文';
+
+      const params = new URLSearchParams(location.search);
+      const requested = params.get('variant');
+      const state = {
+        variant: VARIANTS.some((item) => item.id === requested) ? requested : 'A',
+        kind: 'translation',
+        sampleId: 'sentence',
+        phase: 'idle',
+        open: true,
+        voiceName: '',
+        note: '',
+        copyAck: false,
+      };
+
+      let token = 0;
+      let copyTimer = 0;
+
+      function sample() {
+        return SAMPLES.find((item) => item.id === state.sampleId);
+      }
+
+      function variant() {
+        return VARIANTS.find((item) => item.id === state.variant);
+      }
+
+      // 去掉空白、数字、标点、符号后，还剩至少一个字母，且每个都是 A–Z。
+      function canSpeak(text) {
+        const rest = [...text].filter((ch) => !/[\s\p{N}\p{P}\p{S}]/u.test(ch));
+        return rest.length > 0 && rest.every((ch) => /[A-Za-z]/.test(ch));
+      }
+
+      function stopSpeech() {
+        token += 1;
+        window.speechSynthesis?.cancel();
+        state.phase = 'idle';
+        state.voiceName = '';
+      }
+
+      function localEnglish(voices) {
+        return voices.filter((voice) => voice.localService && /^en([_-]|$)/i.test(voice.lang || ''));
+      }
+
+      function pickVoice(voices) {
+        const local = localEnglish(voices);
+        const marked = voices.find((voice) => voice.default);
+        if (marked && local.includes(marked)) return marked;
+        return local[0] ?? null;
+      }
+
+      function voicesReady() {
+        const current = speechSynthesis.getVoices();
+        if (current.length > 0) return Promise.resolve(current);
+        return new Promise((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            speechSynthesis.removeEventListener('voiceschanged', finish);
+            resolve(speechSynthesis.getVoices());
+          };
+          speechSynthesis.addEventListener('voiceschanged', finish);
+          setTimeout(finish, 1200);
+        });
+      }
+
+      function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text != null) node.textContent = text;
+        return node;
+      }
+
+      function glyph(speaking) {
+        return el('span', speaking ? 'sq' : 'tri');
+      }
+
+      function speakControl({ className, label }) {
+        const allowed = canSpeak(sample().source);
+        const speaking = state.phase !== 'idle';
+        const wrap = el('span', 'hit');
+        const button = el('button', className);
+        button.type = 'button';
+        if (!allowed) {
+          button.classList.add('is-muted');
+          button.setAttribute('aria-disabled', 'true');
+          button.style.pointerEvents = 'none';
+          button.tabIndex = -1;
+          wrap.title = NOT_ENGLISH;
+        } else {
+          button.dataset.act = 'speak';
+          if (speaking && className === 'icon-speak') button.classList.add('is-on');
+        }
+        if (label) button.textContent = speaking ? '停止' : '朗读';
+        else button.append(glyph(speaking));
+        button.setAttribute('aria-label', speaking ? '停止' : '朗读');
+        wrap.append(button);
+        return wrap;
+      }
+
+      function titleBar(withSpeak) {
+        const bar = el('div', 'bar');
+        const brand = el('span', 'brand');
+        brand.append(el('span', 'logo'), document.createTextNode('对照翻译'));
+        bar.append(brand, el('span', 'direction', '自动检测 → 简体中文'));
+        if (withSpeak) bar.append(speakControl({ className: 'icon-speak' }));
+        const close = el('button', 'close', '×');
+        close.type = 'button';
+        close.dataset.act = 'close';
+        close.setAttribute('aria-label', '关闭');
+        close.title = '关闭（Esc）';
+        bar.append(close);
+        return bar;
+      }
+
+      function sourceNode() {
+        return el('p', 'source', sample().source);
+      }
+
+      function bodyNode() {
+        const body = el('div', 'body');
+        if (state.kind === 'loading') {
+          body.setAttribute('aria-busy', 'true');
+          body.append(el('span', 'hidden', '翻译中…'), el('i', 'skeleton'), el('i', 'skeleton'), el('i', 'skeleton'));
+          return body;
+        }
+        if (state.kind === 'failure') {
+          body.append(el('div', 'failure', FAILURE));
+          return body;
+        }
+        body.append(el('div', 'translation', sample().translation));
+        return body;
+      }
+
+      function copyButton() {
+        if (state.kind !== 'translation') return null;
+        const button = el('button', 'copy', state.copyAck ? '已复制' : '复制译文');
+        button.type = 'button';
+        button.dataset.act = 'copy';
+        return button;
+      }
+
+      function noteNode() {
+        if (!state.note) return null;
+        return el('p', 'note', state.note);
+      }
+
+      function cardA() {
+        const card = el('div', 'card has-actions');
+        const foot = el('div', 'foot');
+        foot.append(speakControl({ className: 'speak', label: true }));
+        const copy = copyButton();
+        if (copy) foot.append(copy);
+        const note = noteNode();
+        if (note) foot.append(note);
+        card.append(titleBar(false), sourceNode(), bodyNode(), foot);
+        return card;
+      }
+
+      function cardB() {
+        const card = el('div', 'card');
+        const row = el('div', 'source-row');
+        const control = speakControl({ className: 'big-play' });
+        row.append(control, sourceNode());
+        card.append(titleBar(false), row, bodyNode());
+        const copy = copyButton();
+        const note = noteNode();
+        if (copy || note) {
+          card.classList.add('has-actions');
+          const foot = el('div', 'foot');
+          if (copy) foot.append(copy);
+          if (note) foot.append(note);
+          card.append(foot);
+        }
+        return card;
+      }
+
+      function cardC() {
+        const card = el('div', 'card');
+        card.append(titleBar(true), sourceNode(), bodyNode());
+        const copy = copyButton();
+        const note = noteNode();
+        if (copy || note) {
+          card.classList.add('has-actions');
+          const foot = el('div', 'foot');
+          if (copy) foot.append(copy);
+          if (note) foot.append(note);
+          card.append(foot);
+        }
+        return card;
+      }
+
+      function paintCard() {
+        const host = document.getElementById('card-host');
+        const dot = document.getElementById('dot');
+        host.replaceChildren();
+        if (!state.open) {
+          host.hidden = true;
+          dot.hidden = false;
+          return;
+        }
+        dot.hidden = true;
+        host.hidden = false;
+        const card = state.variant === 'B' ? cardB() : state.variant === 'C' ? cardC() : cardA();
+        host.append(card);
+      }
+
+      function paintMark() {
+        document.getElementById('sel').textContent = sample().source;
+      }
+
+      function phaseLabel() {
+        if (state.phase === 'pending') return '正在等语音列表';
+        if (state.phase === 'speaking') return '正在读';
+        return '未出声';
+      }
+
+      function paintChrome() {
+        const current = variant();
+        document.getElementById('switcher-label').textContent = `${current.id}（${current.name}）`;
+        for (const button of document.querySelectorAll('#panel [data-kind]')) {
+          button.setAttribute('aria-pressed', String(button.dataset.kind === state.kind));
+        }
+        for (const button of document.querySelectorAll('#panel [data-sample]')) {
+          button.setAttribute('aria-pressed', String(button.dataset.sample === state.sampleId));
+        }
+        const allowed = canSpeak(sample().source);
+        const buttonLabel = !allowed ? '朗读（灰色）' : state.phase === 'idle' ? '朗读' : '停止';
+        document.getElementById('readout').textContent = [
+          `方案：${current.id}（${current.name}）`,
+          `浮层：${state.open ? { translation: '译文已到', loading: '翻译中', failure: '失败' }[state.kind] : '已关闭'}`,
+          `选区：${sample().label}，${[...sample().source].length} 字`,
+          `可朗读：${allowed ? '是' : '否'}`,
+          `按钮：${buttonLabel}`,
+          `出声：${phaseLabel()}`,
+          `语音：${state.voiceName || '—'}`,
+          `说明：${state.note || '—'}`,
+        ].join('\n');
+      }
+
+      function placeCard() {
+        const mark = document.getElementById('sel').getBoundingClientRect();
+        const dot = document.getElementById('dot');
+        dot.style.left = `${mark.right - 6}px`;
+        dot.style.top = `${mark.bottom + 4}px`;
+        const host = document.getElementById('card-host');
+        const card = host.firstElementChild;
+        if (!card) return;
+        const width = card.offsetWidth;
+        const height = card.offsetHeight;
+        const panelTop = document.getElementById('panel').getBoundingClientRect().top;
+        const article = document.querySelector('article').getBoundingClientRect();
+        let left = article.right + 16;
+        if (left + width > window.innerWidth - 8) {
+          left = Math.max(8, window.innerWidth - width - 8);
+        }
+        let top = Math.max(56, Math.min(mark.top, panelTop - height - 12));
+        if (top + height > panelTop - 12) top = Math.max(56, panelTop - height - 12);
+        host.style.left = `${left}px`;
+        host.style.top = `${top}px`;
+      }
+
+      function render() {
+        paintMark();
+        paintCard();
+        paintChrome();
+        requestAnimationFrame(placeCard);
+      }
+
+      function setVariant(id) {
+        state.variant = id;
+        const url = new URL(location.href);
+        url.searchParams.set('variant', id);
+        history.replaceState(null, '', url);
+        render();
+      }
+
+      function cycle(step) {
+        const index = VARIANTS.findIndex((item) => item.id === state.variant);
+        setVariant(VARIANTS[(index + step + VARIANTS.length) % VARIANTS.length].id);
+      }
+
+      async function toggleSpeak() {
+        if (!canSpeak(sample().source)) return;
+        if (state.phase !== 'idle') {
+          stopSpeech();
+          state.note = '';
+          render();
+          return;
+        }
+        const my = ++token;
+        state.phase = 'pending';
+        state.note = '';
+        render();
+        const voice = pickVoice(await voicesReady());
+        if (my !== token) return;
+        if (!voice) {
+          state.phase = 'idle';
+          state.note = UNSPOKEN;
+          render();
+          return;
+        }
+        const utter = new SpeechSynthesisUtterance(sample().source);
+        utter.voice = voice;
+        utter.lang = voice.lang || 'en-US';
+        const finish = (failed) => {
+          if (my !== token) return;
+          state.phase = 'idle';
+          state.voiceName = '';
+          if (failed) state.note = UNSPOKEN;
+          render();
+        };
+        utter.onend = () => finish(false);
+        utter.onerror = (event) => {
+          const canceled = event.error === 'interrupted' || event.error === 'canceled';
+          finish(!canceled);
+        };
+        state.phase = 'speaking';
+        state.voiceName = voice.name;
+        speechSynthesis.speak(utter);
+        render();
+      }
+
+      function onCopy() {
+        state.copyAck = true;
+        clearTimeout(copyTimer);
+        render();
+        copyTimer = setTimeout(() => {
+          state.copyAck = false;
+          render();
+        }, 1500);
+      }
+
+      document.getElementById('card-host').addEventListener('click', (event) => {
+        const act = event.target.closest('[data-act]')?.dataset.act;
+        if (act === 'speak') toggleSpeak();
+        if (act === 'close') {
+          stopSpeech();
+          state.open = false;
+          state.note = '';
+          render();
+        }
+        if (act === 'copy') onCopy();
+      });
+
+      document.getElementById('dot').addEventListener('click', () => {
+        state.open = true;
+        render();
+      });
+
+      document.getElementById('panel').addEventListener('click', (event) => {
+        const kind = event.target.closest('[data-kind]')?.dataset.kind;
+        const sampleId = event.target.closest('[data-sample]')?.dataset.sample;
+        if (kind) {
+          state.kind = kind;
+          state.copyAck = false;
+          render();
+        }
+        if (sampleId) {
+          stopSpeech();
+          state.sampleId = sampleId;
+          state.note = '';
+          state.copyAck = false;
+          state.open = true;
+          render();
+        }
+      });
+
+      document.getElementById('prev').addEventListener('click', () => cycle(-1));
+      document.getElementById('next').addEventListener('click', () => cycle(1));
+
+      document.addEventListener('keydown', (event) => {
+        const active = document.activeElement;
+        if (active && (active.closest('input, textarea') || active.isContentEditable)) return;
+        if (event.key === 'Escape' && state.open) {
+          stopSpeech();
+          state.open = false;
+          state.note = '';
+          render();
+          return;
+        }
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        cycle(event.key === 'ArrowRight' ? 1 : -1);
+      });
+
+      window.addEventListener('resize', placeCard);
+      render();
+    </script>
+  </body>
+</html>

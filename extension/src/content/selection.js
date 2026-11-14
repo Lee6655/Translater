@@ -1,5 +1,6 @@
 import { languageByCode } from '../core/languages.js';
 import { COPY_LABEL, COPIED_LABEL, VIEWPORT_MARGIN, clampCardDrag, copyTranslation, nodeInsideOverlay, overlayPointerIntent, selectionCardParts } from '../core/selection-card.js';
+import { NOT_ENGLISH_TITLE, UNSPOKEN, canSpeak, pickRemoteGoogleOrLocalEnglishVoice, speakButton } from '../core/selection-speech.js';
 import { createSelectionSession } from '../core/selection-session.js';
 import { DEFAULT_SETTINGS } from '../core/settings.js';
 import { createEngineProxy } from './engine-proxy.js';
@@ -35,6 +36,11 @@ let drag = null;
 let dragGesture = false;
 // 这次按下发生在浮层里。松手前的选区变化不算改划，也不关掉浮层。
 let overlayPointer = false;
+// 朗读不跟浮层节点走。重画时不掐断；关掉浮层才停。
+let speechToken = 0;
+let speechPhase = 'idle';
+let speechNote = '';
+let speakUi = null;
 
 function createSession() {
   return createSelectionSession({ engine, pageUrl: location.href, settings });
@@ -139,6 +145,7 @@ async function translateFromDot(event) {
 function paint(view) {
   // 重画会拆掉旧浮层。拖开的位置只留在当前这张卡片上；
   // 内容状态变化、关掉或重新划选都会走 place()，不记住上次拖到的位置。
+  if (!view.overlay) stopSpeech();
   endDrag();
   clearUi({ keepNotice: Boolean(view.notice) });
   if (view.notice) showNotice(view.notice);
@@ -205,27 +212,130 @@ function overlayElement({ kind, text }, source) {
     event.preventDefault();
   });
   attachDrag(host, root.querySelector('.bar'));
+  const foot = document.createElement('div');
+  foot.className = 'foot';
+  card.classList.add('with-copy');
+  const control = speakButton({ source, phase: speechPhase });
+  const wrap = document.createElement('span');
+  wrap.className = 'hit';
+  const speak = document.createElement('button');
+  speak.className = 'speak';
+  speak.type = 'button';
+  speak.textContent = control.label;
+  speak.setAttribute('aria-label', control.label);
+  if (!control.enabled) {
+    speak.classList.add('is-muted');
+    speak.setAttribute('aria-disabled', 'true');
+    speak.tabIndex = -1;
+    speak.style.pointerEvents = 'none';
+    wrap.title = control.title || NOT_ENGLISH_TITLE;
+  } else {
+    speak.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleSpeak();
+    });
+  }
+  wrap.append(speak);
+  const note = document.createElement('p');
+  note.className = 'copy-note';
+  note.setAttribute('role', 'status');
+  note.hidden = speechNote === '';
+  note.textContent = speechNote;
+  foot.append(wrap);
   if (parts.showCopy) {
-    card.classList.add('with-copy');
-    const foot = document.createElement('div');
-    foot.className = 'foot';
     const button = document.createElement('button');
     button.className = 'copy';
     button.type = 'button';
     button.textContent = COPY_LABEL;
-    const note = document.createElement('p');
-    note.className = 'copy-note';
-    note.setAttribute('role', 'status');
-    note.hidden = true;
+    const copyNote = document.createElement('p');
+    copyNote.className = 'copy-note';
+    copyNote.setAttribute('role', 'status');
+    copyNote.hidden = true;
     button.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
-      showCopyResult(button, note, text ?? '');
+      showCopyResult(button, copyNote, text ?? '');
     });
-    foot.append(button, note);
-    card.append(foot);
+    foot.append(button, copyNote);
   }
+  foot.append(note);
+  card.append(foot);
+  speakUi = { button: speak, note };
   return host;
+}
+
+function applySpeakButton() {
+  if (!speakUi?.button.isConnected) return;
+  const control = speakButton({ source: overlaySource, phase: speechPhase });
+  speakUi.button.textContent = control.label;
+  speakUi.button.setAttribute('aria-label', control.label);
+  speakUi.note.hidden = speechNote === '';
+  speakUi.note.textContent = speechNote;
+}
+
+function stopSpeech() {
+  const active = speechPhase !== 'idle';
+  speechToken += 1;
+  speechPhase = 'idle';
+  speechNote = '';
+  if (active) window.speechSynthesis?.cancel();
+}
+
+function voicesReady() {
+  const synth = window.speechSynthesis;
+  if (!synth) return Promise.resolve([]);
+  const current = synth.getVoices();
+  if (current.length > 0) return Promise.resolve(current);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      synth.removeEventListener('voiceschanged', finish);
+      resolve(synth.getVoices());
+    };
+    synth.addEventListener('voiceschanged', finish);
+    setTimeout(finish, 1200);
+  });
+}
+
+async function toggleSpeak() {
+  if (!canSpeak(overlaySource)) return;
+  if (speechPhase !== 'idle') {
+    stopSpeech();
+    applySpeakButton();
+    return;
+  }
+  const my = ++speechToken;
+  speechPhase = 'pending';
+  speechNote = '';
+  applySpeakButton();
+  const voice = pickRemoteGoogleOrLocalEnglishVoice(await voicesReady());
+  if (my !== speechToken) return;
+  if (!voice || !window.speechSynthesis) {
+    speechPhase = 'idle';
+    speechNote = UNSPOKEN;
+    applySpeakButton();
+    return;
+  }
+  const utter = new SpeechSynthesisUtterance(overlaySource);
+  utter.voice = voice;
+  utter.lang = voice.lang || 'en-US';
+  const finish = (failed) => {
+    if (my !== speechToken) return;
+    speechPhase = 'idle';
+    if (failed) speechNote = UNSPOKEN;
+    applySpeakButton();
+  };
+  utter.onend = () => finish(false);
+  utter.onerror = (event) => {
+    const canceled = event.error === 'interrupted' || event.error === 'canceled';
+    finish(!canceled);
+  };
+  speechPhase = 'speaking';
+  window.speechSynthesis.speak(utter);
+  applySpeakButton();
 }
 
 function elementPath(event) {

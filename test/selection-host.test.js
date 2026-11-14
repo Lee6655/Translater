@@ -168,6 +168,7 @@ test('划线模块的 import 闭包都在 web_accessible_resources 里', () => {
     'src/content/engine-proxy.js',
     'src/core/selection-session.js',
     'src/core/selection-card.js',
+    'src/core/selection-speech.js',
     'src/core/settings.js',
     'src/core/engine.js',
     'src/core/pause.js',
