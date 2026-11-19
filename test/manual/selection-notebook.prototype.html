@@ -1,0 +1,1298 @@
+<!doctype html>
+<!--
+  原型，可丢弃。不是扩展本身。
+  问题：点跟随点时的整段选区，怎样收进收藏本；再划到同一段时，浮层和收藏本各显示哪一句译文。
+  不接翻译接口，不写 chrome.storage。刷新即清空。
+  中文间距、音标字典是假设，写在页面「假设」里。产品 CSS 没有改。
+-->
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>收藏本原型</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page: #f4f5f7;
+        --ink: #1f2329;
+        --paper: #fff;
+        --quiet: #5c6570;
+        --line: rgb(0 0 0 / 8%);
+        --accent: #3b82f6;
+        --chip: #f2f3f5;
+        --danger: #d93025;
+        --danger-bg: #fdecea;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page: #16181c;
+          --ink: #e8eaed;
+          --paper: #22252a;
+          --quiet: #aeb6c2;
+          --line: rgb(255 255 255 / 10%);
+          --chip: #33363b;
+          --danger: #f28b82;
+          --danger-bg: rgb(242 139 130 / 12%);
+        }
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        background: var(--page);
+        color: var(--ink);
+        font: 16px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      }
+
+      header, section {
+        width: min(46rem, calc(100% - 32px));
+        margin: 0 auto;
+      }
+
+      header { padding: 28px 0 8px; }
+
+      h1 {
+        margin: 8px 0 12px;
+        font-size: 1.6rem;
+        line-height: 1.3;
+      }
+
+      h2 { margin: 28px 0 12px; font-size: 1.15rem; }
+      h3 { margin: 0 0 8px; font-size: 0.95rem; }
+
+      .banner {
+        margin: 0;
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: #111;
+        color: #fff;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .question { margin: 16px 0; }
+
+      .assumptions {
+        margin: 0 0 8px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+      }
+
+      .assumptions h2 { margin: 0 0 8px; font-size: 1rem; }
+      .assumptions p { margin: 0 0 8px; }
+      .assumptions p:last-child { margin-bottom: 0; }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+        line-height: 1.45;
+      }
+
+      th, td {
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+
+      #change {
+        margin: 0 0 12px;
+        padding: 12px 14px;
+        border-radius: 8px;
+        background: var(--chip);
+        font-weight: 600;
+      }
+
+      #change.refused {
+        background: var(--danger-bg);
+        color: var(--danger);
+      }
+
+      .paper {
+        padding: 18px 18px 8px;
+        border-radius: 12px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+      }
+
+      .kicker {
+        margin: 0 0 12px;
+        color: var(--quiet);
+        font-size: 14px;
+      }
+
+      .passages { margin: 0 0 14px; }
+      .passages button {
+        margin: 0 4px 6px 0;
+        padding: 1px 4px;
+        border: 0;
+        border-radius: 4px;
+        background: rgb(59 130 246 / 16%);
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      .passages button.on { outline: 2px solid var(--accent); }
+
+      .groups { display: grid; gap: 16px; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+      .chrome,
+      .steps button,
+      .tabs button,
+      .back {
+        padding: 6px 10px;
+        border: 1px solid #c5c9d1;
+        border-radius: 8px;
+        background: var(--paper);
+        color: var(--ink);
+        font: inherit;
+        cursor: pointer;
+      }
+
+      .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+      .tabs button[aria-selected="true"] {
+        border-color: var(--accent);
+        color: var(--accent);
+        font-weight: 600;
+      }
+
+      .steps { margin: 0; padding: 0; list-style: none; }
+      .steps li { margin: 8px 0; }
+      .steps button.current {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: #fff;
+      }
+      .steps button.done { opacity: 0.55; }
+
+      #fields {
+        display: grid;
+        grid-template-columns: 12.5rem 1fr;
+        gap: 6px 16px;
+        margin: 16px 0 0;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+      }
+
+      #fields dt { color: var(--quiet); }
+      #fields dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+      .popup {
+        width: 12rem;
+        margin-bottom: 12px;
+        padding: 0.5rem;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+        background: #fff;
+        color: #1f2329;
+        font: 14px/1.5 system-ui, sans-serif;
+      }
+
+      .popup button {
+        display: block;
+        width: 100%;
+        margin: 0.25rem 0;
+        padding: 0.4rem;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      .book-list { margin: 0; padding: 0; list-style: none; }
+      .entry {
+        padding: 14px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .entry:first-child { padding-top: 0; }
+      .book-source {
+        margin: 0;
+        color: var(--quiet);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .book-translation {
+        margin: 10px 0 0;
+        font-size: 17px;
+        line-height: 1.85;
+      }
+      .entry .back { margin-top: 8px; }
+
+      .empty { margin: 0; color: var(--quiet); }
+
+      /* 译文浮层。结构与 extension/src/content/selection-overlay.css 一致。
+         下面「原型假设」一节才改中文间距。 */
+      .card {
+        all: initial;
+        --bg: #fff;
+        --fg: #1f2329;
+        --muted: #8a8f99;
+        --line: rgb(0 0 0 / 8%);
+        --chip: #f2f3f5;
+        --hover: rgb(0 0 0 / 6%);
+        --skeleton: #eceef1;
+        --skeleton-shine: #f7f8fa;
+        --accent: #3b82f6;
+        --danger: #d93025;
+        --danger-bg: #fdecea;
+        display: block;
+        box-sizing: border-box;
+        width: min(400px, calc(100vw - 16px));
+        margin-top: 8px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--bg);
+        color: var(--fg);
+        font: 14px/1.5 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+        box-shadow: 0 8px 28px rgb(0 0 0 / 14%), 0 2px 6px rgb(0 0 0 / 8%);
+        text-align: start;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        .card {
+          --bg: #25272b;
+          --fg: #e8eaed;
+          --muted: #9aa0a6;
+          --line: rgb(255 255 255 / 10%);
+          --chip: #33363b;
+          --hover: rgb(255 255 255 / 8%);
+          --skeleton: #33363b;
+          --skeleton-shine: #3d4046;
+          --accent: #60a5fa;
+          --danger: #f28b82;
+          --danger-bg: rgb(242 139 130 / 12%);
+          box-shadow: 0 8px 28px rgb(0 0 0 / 50%);
+        }
+      }
+
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 8px 8px 14px;
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+        color: var(--muted);
+        user-select: none;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 600;
+        color: var(--fg);
+      }
+
+      .logo {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+
+      .direction {
+        margin-right: auto;
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: var(--chip);
+        white-space: nowrap;
+      }
+
+      .close {
+        all: unset;
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        color: var(--muted);
+        font-size: 18px;
+        line-height: 1;
+        cursor: pointer;
+      }
+
+      .close:hover { background: var(--hover); color: var(--fg); }
+
+      .body {
+        max-height: min(40vh, 16rem);
+        overflow: auto;
+        padding: 8px 14px 14px;
+      }
+
+      .card.with-copy .body { padding-bottom: 6px; }
+
+      .translation {
+        font-size: 15px;
+        line-height: 1.7;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      /* 原型假设，只动中文这一块。产品数值见 selection-overlay.css 第 105–116、202–211 行。
+         字号 15px → 17px。行高 1.7 → 1.85。
+         英文到中文：正文上内边距仍是 8px，再加上外边距 6px，行框间距 14px（产品是 8px）。
+         中文到底栏：下外边距 10px，再加上带底栏时的下内边距 6px，行框间距 16px（产品是 6px）。
+         行高还会在字形上下各留半行距，所以眼睛看到的空白比行框间距再松一点。 */
+      .translation {
+        font-size: 17px;
+        line-height: 1.85;
+        margin-top: 6px;
+        margin-bottom: 10px;
+      }
+
+      .saved-mark {
+        margin-left: 0.6em;
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 400;
+        line-height: 1;
+        white-space: nowrap;
+      }
+
+      .skeleton {
+        display: block;
+        height: 12px;
+        margin: 6px 0 12px;
+        border-radius: 6px;
+        background: var(--skeleton);
+      }
+
+      .skeleton:last-child { width: 60%; margin-bottom: 2px; }
+
+      .hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+
+      .failure {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: var(--danger-bg);
+        color: var(--danger);
+        overflow-wrap: anywhere;
+      }
+
+      .failure::before {
+        content: "!";
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 16px;
+        height: 16px;
+        margin-top: 2px;
+        border-radius: 50%;
+        background: var(--danger);
+        color: var(--bg);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .source,
+      .translation,
+      .failure {
+        cursor: text;
+        user-select: text;
+      }
+
+      .source {
+        margin: 0;
+        padding: 12px 14px 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        line-clamp: 3;
+        max-height: calc(1.5em * 3);
+        overflow: hidden;
+      }
+
+      .phonetic {
+        margin-left: 0.45em;
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 1.5;
+      }
+
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        padding: 0 8px 10px;
+      }
+
+      .copy, .speak, .save {
+        all: unset;
+        padding: 2px 6px;
+        border-radius: 6px;
+        color: var(--accent);
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.5;
+        cursor: pointer;
+      }
+
+      .copy:hover, .speak:hover, .save:hover { background: var(--hover); }
+
+      #walk-note { min-height: 1.6em; color: var(--quiet); }
+      .footnote { margin: 8px 0 48px; color: var(--quiet); font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <p class="banner">原型，可丢弃。不是扩展本身。不接翻译接口，不写入浏览器存储。刷新后收藏本清空。</p>
+      <h1>收藏本：同一段只收一次</h1>
+      <p class="question">
+        这个页面用来感受收藏本的规则。收藏的是点跟随点时的整段选区：只划一个单词就是这个单词，划了一段话就是整段。翻译成功后才能加入。同一段（去掉首尾空白，并区分大小写）不收第二次，也不覆盖收藏那一刻的译文。过几天再划到同一段，翻译照常进行，浮层里用当场译文，后面标「已在收藏本」。一个单词在英文后面带音标，句子不带。失败时不能加入，也不显示「已在收藏本」。
+      </p>
+      <div class="assumptions">
+        <h2>假设，还没拍板</h2>
+        <p>一个单词：去掉首尾空白之后，中间没有空白。空格、换行、制表符都算空白。带连字符的 well-known 算一个单词。标点不算空白，所以 Summarize. 也会算一个单词。比对用的是去掉首尾空白后的整段原文，区分大小写。浮层上显示的原文也是去掉首尾空白之后的，和现在的产品一样。</p>
+        <p>音标按这一整段原文去一张写死的小字典里查，区分大小写，不接网络发音。Summarize 是 /sˈʌməraɪz/，ephemeral 是 /ɪˈfemərəl/，well-known 是 /ˌwelˈnoʊn/。字典里没有的单词显示「暂无音标」，所以 Ephemeral 不是 ephemeral，音标是「暂无音标」。句子没有音标。音标写在英文原文后面，不写在中文后面。正在翻译和失败时原文还在，音标也在。收藏时把当时的音标一起记下。</p>
+        <p>中文只改了译文这一块的字号、行高和上下间距，卡片的其余部分仍是现在的浮层。收藏本里的中文用同一套字号和行高。</p>
+        <table>
+          <thead>
+            <tr><th>中文译文</th><th>现在的产品</th><th>这个原型</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>字号</td><td>15px</td><td>17px</td></tr>
+            <tr><td>行高</td><td>1.7</td><td>1.85</td></tr>
+            <tr><td>英文到中文（行框）</td><td>8px</td><td>14px（正文上内边距 8px + 译文上外边距 6px）</td></tr>
+            <tr><td>中文到底栏（行框）</td><td>6px</td><td>16px（译文下外边距 10px + 正文下内边距 6px）</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </header>
+
+    <section>
+      <h2>现在的样子</h2>
+      <p id="change" role="status"></p>
+      <div id="stage"></div>
+      <dl id="fields"></dl>
+    </section>
+
+    <section>
+      <h2>随意点</h2>
+      <p class="kicker">每个按钮都是一件事，随时能点。点了如果规则不允许，上面会写明为什么，收藏本不会被改坏。</p>
+      <div id="free-actions" class="groups"></div>
+    </section>
+
+    <section>
+      <h2>顺着点</h2>
+      <p class="kicker">每条都从空的收藏本重新开始。按蓝色按钮的顺序点。点到浮层里的按钮或上面的「随意点」之后，这条顺序就对不上了，重新点标签可以再来一遍。</p>
+      <div id="walk-tabs" class="tabs"></div>
+      <p id="walk-watch"></p>
+      <p id="walk-note"></p>
+      <ol id="walk-steps" class="steps"></ol>
+    </section>
+    <p class="footnote" style="width:min(46rem,calc(100% - 32px));margin-left:auto;margin-right:auto">打开方式：双击这个文件，或在仓库根目录运行 npm run prototype:selection-notebook。</p>
+
+    <script>
+      const Notebook = (() => {
+        // 写死的演示字典。键是去掉首尾空白后的整段原文，区分大小写。
+        const PHONETICS = {
+          Summarize: "/sˈʌməraɪz/",
+          ephemeral: "/ɪˈfemərəl/",
+          "well-known": "/ˌwelˈnoʊn/",
+        };
+        const MISSING_PHONETIC = "暂无音标";
+        const FAILURE_TEXT = "服务商太久没有回复，请求已超时，请稍后再试。";
+
+        function passageKey(text) {
+          return String(text ?? "").trim();
+        }
+
+        // 去掉首尾空白后，中间没有空白，才是一个单词。连字符不算空白。
+        function isSingleWord(text) {
+          const key = passageKey(text);
+          return key.length > 0 && !/\s/u.test(key);
+        }
+
+        // 句子返回 null。单词命中字典返回音标，否则返回「暂无音标」。
+        function phoneticFor(text) {
+          const key = passageKey(text);
+          if (!isSingleWord(key)) return null;
+          if (Object.prototype.hasOwnProperty.call(PHONETICS, key)) return PHONETICS[key];
+          return MISSING_PHONETIC;
+        }
+
+        function createState() {
+          return {
+            selectionTranslate: true,
+            screen: "page",
+            attempt: null,
+            entries: [],
+            nextId: 1,
+            lastChange: "收藏本是空的。点页面上的词，或按下面的顺序走。",
+            refusal: "",
+            copyAck: false,
+          };
+        }
+
+        function accept(state, patch) {
+          return { ...state, refusal: "", copyAck: false, ...patch };
+        }
+
+        function refuse(state, reason) {
+          return { ...state, copyAck: false, refusal: reason, lastChange: reason };
+        }
+
+        function savedEntry(state, key) {
+          return state.entries.find((entry) => entry.key === key) ?? null;
+        }
+
+        function reduce(state, action) {
+          switch (action.type) {
+            case "follow": {
+              if (!state.selectionTranslate) {
+                return refuse(state, "划线翻译关着，没有跟随点，不能开始这次翻译。收藏本仍可从工具栏打开。");
+              }
+              const sourceRaw = String(action.source ?? "");
+              const key = passageKey(sourceRaw);
+              if (!key) return refuse(state, "去掉首尾空白后没有文字，不能翻译。");
+              return accept(state, {
+                screen: "page",
+                attempt: {
+                  sourceRaw,
+                  key,
+                  phase: "loading",
+                  liveTranslation: null,
+                  failureText: null,
+                },
+                lastChange: `点了跟随点，开始翻译整段「${key}」。还不能加入收藏本。`,
+              });
+            }
+            case "succeed": {
+              if (state.attempt?.phase !== "loading") {
+                return refuse(state, "只有正在翻译时，才能收到译文。");
+              }
+              const translation = String(action.translation ?? "");
+              if (!translation) return refuse(state, "这次没有译文，不能当成成功。");
+              return accept(state, {
+                attempt: {
+                  ...state.attempt,
+                  phase: "success",
+                  liveTranslation: translation,
+                  failureText: null,
+                },
+                lastChange: `翻译成功。浮层里的译文是当场结果「${translation}」。`,
+              });
+            }
+            case "fail": {
+              if (state.attempt?.phase !== "loading") {
+                return refuse(state, "只有正在翻译时，才会变成失败。");
+              }
+              return accept(state, {
+                attempt: {
+                  ...state.attempt,
+                  phase: "failure",
+                  liveTranslation: null,
+                  failureText: action.message || FAILURE_TEXT,
+                },
+                lastChange: "翻译失败。浮层里是失败说明，不能加入，也不显示已在收藏本。",
+              });
+            }
+            case "add": {
+              const attempt = state.attempt;
+              if (!attempt || attempt.phase === "loading") {
+                return refuse(state, "还在翻译，不能加入收藏本。");
+              }
+              if (attempt.phase === "failure") {
+                return refuse(state, "翻译失败，不能加入收藏本。");
+              }
+              if (attempt.phase !== "success") {
+                return refuse(state, "翻译成功后才能加入收藏本。");
+              }
+              const existing = savedEntry(state, attempt.key);
+              if (existing) {
+                return refuse(
+                  state,
+                  `「${attempt.key}」已在收藏本。不收第二次，收藏时的译文仍是「${existing.translation}」。`,
+                );
+              }
+              const entry = {
+                id: state.nextId,
+                key: attempt.key,
+                source: attempt.key,
+                translation: attempt.liveTranslation,
+                phonetic: phoneticFor(attempt.key),
+              };
+              return accept(state, {
+                nextId: state.nextId + 1,
+                entries: [entry, ...state.entries],
+                lastChange: `已加入收藏本。记下的译文是「${entry.translation}」。浮层改为显示已在收藏本。`,
+              });
+            }
+            case "delete": {
+              const id = Number(action.id);
+              const entry = state.entries.find((item) => item.id === id);
+              if (!entry) return refuse(state, "收藏本里没有这一条。");
+              return accept(state, {
+                entries: state.entries.filter((item) => item.id !== id),
+                lastChange: `已从收藏本删除「${entry.source}」。这段可以再加入。`,
+              });
+            }
+            case "delete-key": {
+              const entry = savedEntry(state, action.key);
+              if (!entry) return refuse(state, `收藏本里没有「${action.key}」。`);
+              return reduce(state, { type: "delete", id: entry.id });
+            }
+            case "delete-newest": {
+              if (state.entries.length === 0) return refuse(state, "收藏本是空的，没有可删除的。");
+              return reduce(state, { type: "delete", id: state.entries[0].id });
+            }
+            case "open-popup":
+              return accept(state, {
+                screen: "popup",
+                lastChange: "打开了工具栏弹出页。翻译和恢复仍在，下面有收藏本。",
+              });
+            case "open-book":
+              return accept(state, {
+                screen: "book",
+                lastChange: "打开了收藏本。最新的一条在最上面。这一页不朗读，也不重新翻译。",
+              });
+            case "show-page":
+              return accept(state, { screen: "page", lastChange: "回到网页。" });
+            case "dismiss":
+              return accept(state, {
+                screen: "page",
+                attempt: null,
+                lastChange: "关掉了译文浮层。收藏本里的条目还在。",
+              });
+            case "set-selection-translate":
+              return accept(state, {
+                selectionTranslate: Boolean(action.enabled),
+                lastChange: action.enabled
+                  ? "划线翻译开着。"
+                  : "划线翻译关着。点选区不会再出现跟随点，收藏本仍可从工具栏打开。",
+              });
+            case "clip": {
+              if (!state.attempt) return refuse(state, "现在没有译文浮层，谈不上在里面再划。");
+              const fragment = String(action.fragment ?? "").trim();
+              const piece = fragment ? `划到的「${fragment}」不单独成为一条。` : "这一截不单独成为一条。";
+              return accept(state, {
+                lastChange: `在译文浮层里又划了一截。${piece}整段仍是「${state.attempt.key}」。`,
+              });
+            }
+            case "page-translate":
+              return accept(state, {
+                lastChange: "点了网页翻译的「翻译」。这个原型不演网页翻译，收藏本没有变化。",
+              });
+            case "page-restore":
+              return accept(state, {
+                lastChange: "点了网页翻译的「恢复」。这个原型不演网页翻译，收藏本没有变化。",
+              });
+            case "copy": {
+              if (state.attempt?.phase !== "success") {
+                return refuse(state, "只有翻译成功才能复制译文。");
+              }
+              return accept(state, {
+                copyAck: true,
+                lastChange: "点了复制译文。这个原型不写剪贴板。",
+              });
+            }
+            case "speak":
+              return accept(state, {
+                lastChange: "点了朗读。这个原型不发声，也不接网络发音。收藏本那一页没有朗读。",
+              });
+            default:
+              return refuse(state, "没有这个操作。");
+          }
+        }
+
+        function present(state) {
+          const attempt = state.attempt;
+          const saved = attempt ? savedEntry(state, attempt.key) : null;
+          const phase = attempt?.phase ?? null;
+          return {
+            screen: state.screen,
+            selectionTranslate: state.selectionTranslate,
+            lastChange: state.lastChange,
+            refusal: state.refusal,
+            copyAck: state.copyAck,
+            attempt: attempt
+              ? {
+                  sourceRaw: attempt.sourceRaw,
+                  key: attempt.key,
+                  singleWord: isSingleWord(attempt.sourceRaw),
+                  phonetic: phoneticFor(attempt.key),
+                  phase,
+                  liveTranslation: attempt.liveTranslation,
+                  failureText: attempt.failureText,
+                  inBook: Boolean(saved),
+                  savedTranslation: saved?.translation ?? null,
+                  showSavedMark: phase === "success" && Boolean(saved),
+                  showAdd: phase === "success" && !saved,
+                  showCopy: phase === "success",
+                }
+              : null,
+            entries: state.entries.map((entry) => ({
+              id: entry.id,
+              source: entry.source,
+              phonetic: entry.phonetic,
+              translation: entry.translation,
+            })),
+          };
+        }
+
+        return { createState, reduce, present, passageKey, phoneticFor, isSingleWord };
+      })();
+
+      const PASSAGES = [
+        { id: "summarize", source: "Summarize", first: "总结", later: "概述" },
+        { id: "ephemeral", source: "ephemeral", first: "短暂的", later: "转瞬即逝的" },
+        { id: "Ephemeral", source: "Ephemeral", first: "大写的短暂", later: "另一句大写译文" },
+        { id: "hyphen", source: "well-known", first: "众所周知", later: "出名" },
+        { id: "widget", source: "widget", first: "小部件", later: "控件" },
+        { id: "padded", source: "  Summarize  ", label: "Summarize（首尾各有空格）", first: "总结", later: "概述" },
+        {
+          id: "padded-ephemeral",
+          source: "  ephemeral  ",
+          label: "ephemeral（首尾各有空格）",
+          first: "短暂的",
+          later: "转瞬即逝的",
+        },
+        {
+          id: "sentence",
+          source: "Please summarize the quarterly report before Friday.",
+          first: "请在周五前总结这份季度报告。",
+          later: "星期五之前把季度报告总结出来。",
+        },
+        {
+          id: "sentence-word",
+          source: "Ephemeral files disappear after a restart.",
+          first: "临时文件会在重启后消失。",
+          later: "重启之后，临时文件就没了。",
+        },
+      ];
+
+      const SCENARIOS = [
+        {
+          id: "word",
+          title: "单词成功",
+          watch: "看英文后面的音标，以及中文和上下的间距。加入之后，加入按钮消失，译文后面出现「已在收藏本」。在浮层里再划一截，不会多出一条。",
+          steps: [
+            { label: "划选 Summarize，点跟随点", action: { type: "follow", source: "Summarize" } },
+            { label: "翻译成功，当场译文是「总结」", action: { type: "succeed", translation: "总结" } },
+            { label: "加入收藏本", action: { type: "add" } },
+            { label: "在浮层里再划一截「Sum」", action: { type: "clip", fragment: "Sum" } },
+          ],
+        },
+        {
+          id: "sentence",
+          title: "句子成功",
+          watch: "句子没有音标。加入之后，收藏本里这一条也没有音标。",
+          steps: [
+            {
+              label: "划选一整句，点跟随点",
+              action: { type: "follow", source: "Please summarize the quarterly report before Friday." },
+            },
+            { label: "翻译成功", action: { type: "succeed", translation: "请在周五前总结这份季度报告。" } },
+            { label: "加入收藏本", action: { type: "add" } },
+            { label: "打开收藏本", action: { type: "open-book" } },
+          ],
+        },
+        {
+          id: "again",
+          title: "再打开已收藏",
+          watch: "翻译会重新走一遍。浮层用当场的「概述」，带音标和「已在收藏本」，没有加入按钮。收藏本里仍是当初的「总结」。",
+          steps: [
+            { label: "划选 Summarize，点跟随点", action: { type: "follow", source: "Summarize" } },
+            { label: "翻译成功，当场译文是「总结」", action: { type: "succeed", translation: "总结" } },
+            { label: "加入收藏本", action: { type: "add" } },
+            { label: "关掉浮层", action: { type: "dismiss" } },
+            { label: "过几天再划选 Summarize，点跟随点", action: { type: "follow", source: "Summarize" } },
+            { label: "翻译成功，当场译文换成「概述」", action: { type: "succeed", translation: "概述" } },
+            { label: "打开收藏本，核对收藏时的译文", action: { type: "open-book" } },
+          ],
+        },
+        {
+          id: "book",
+          title: "收藏本与删除",
+          watch: "单词条带音标，句子条不带。删掉单词后回到浮层，可以再加入。",
+          steps: [
+            { label: "划选 Summarize，点跟随点", action: { type: "follow", source: "Summarize" } },
+            { label: "翻译成功", action: { type: "succeed", translation: "总结" } },
+            { label: "加入收藏本", action: { type: "add" } },
+            {
+              label: "划选一整句，点跟随点",
+              action: { type: "follow", source: "Please summarize the quarterly report before Friday." },
+            },
+            { label: "翻译成功", action: { type: "succeed", translation: "请在周五前总结这份季度报告。" } },
+            { label: "加入收藏本", action: { type: "add" } },
+            { label: "打开收藏本", action: { type: "open-book" } },
+            { label: "删除单词 Summarize", action: { type: "delete-key", key: "Summarize" } },
+            { label: "回到网页", action: { type: "show-page" } },
+            { label: "再划选 Summarize，点跟随点", action: { type: "follow", source: "Summarize" } },
+            { label: "翻译成功", action: { type: "succeed", translation: "总结" } },
+            { label: "再次加入收藏本", action: { type: "add" } },
+          ],
+        },
+        {
+          id: "fail",
+          title: "失败",
+          watch: "即使这段已经在收藏本里，失败的浮层也只有失败说明，没有「已在收藏本」，也不能加入。收藏本里的旧译文不动。",
+          steps: [
+            { label: "划选 Summarize，点跟随点", action: { type: "follow", source: "Summarize" } },
+            { label: "翻译成功", action: { type: "succeed", translation: "总结" } },
+            { label: "加入收藏本", action: { type: "add" } },
+            { label: "关掉浮层", action: { type: "dismiss" } },
+            { label: "再划选 Summarize，点跟随点", action: { type: "follow", source: "Summarize" } },
+            { label: "这次翻译失败", action: { type: "fail" } },
+          ],
+        },
+        {
+          id: "same",
+          title: "不收第二次",
+          watch: "首尾空白算同一段，当场译文可以不同，旧译文不覆盖。Ephemeral 和 ephemeral 是两条。包着已收藏词的整句不算已收藏，也没有音标。",
+          steps: [
+            { label: "划选 ephemeral，点跟随点", action: { type: "follow", source: "ephemeral" } },
+            { label: "翻译成功，译文是「短暂的」", action: { type: "succeed", translation: "短暂的" } },
+            { label: "加入收藏本", action: { type: "add" } },
+            { label: "关掉浮层", action: { type: "dismiss" } },
+            { label: "划选首尾带空白的 ephemeral", action: { type: "follow", source: "  ephemeral  " } },
+            { label: "翻译成功，当场译文换成「转瞬即逝的」", action: { type: "succeed", translation: "转瞬即逝的" } },
+            { label: "再点加入（应当拒绝，不覆盖）", action: { type: "add" } },
+            { label: "划选 Ephemeral，点跟随点", action: { type: "follow", source: "Ephemeral" } },
+            { label: "翻译成功", action: { type: "succeed", translation: "大写的短暂" } },
+            { label: "加入收藏本（这是另一条）", action: { type: "add" } },
+            {
+              label: "划选包着这个词的整句",
+              action: { type: "follow", source: "Ephemeral files disappear after a restart." },
+            },
+            { label: "翻译成功", action: { type: "succeed", translation: "临时文件会在重启后消失。" } },
+            { label: "加入收藏本（整句是新的一条）", action: { type: "add" } },
+          ],
+        },
+        {
+          id: "off",
+          title: "划线翻译关着",
+          watch: "关着时不能点跟随点。工具栏弹出页里仍能打开收藏本。",
+          steps: [
+            { label: "划选 Summarize，点跟随点", action: { type: "follow", source: "Summarize" } },
+            { label: "翻译成功", action: { type: "succeed", translation: "总结" } },
+            { label: "加入收藏本", action: { type: "add" } },
+            { label: "关掉浮层", action: { type: "dismiss" } },
+            { label: "关掉划线翻译", action: { type: "set-selection-translate", enabled: false } },
+            { label: "再划选 widget（应当没有跟随点）", action: { type: "follow", source: "widget" } },
+            { label: "打开工具栏弹出页", action: { type: "open-popup" } },
+            { label: "打开收藏本", action: { type: "open-book" } },
+          ],
+        },
+        {
+          id: "phonetic",
+          title: "音标字典",
+          watch: "well-known 带连字符，仍是一个单词，并有音标。widget 不在字典里，显示「暂无音标」。收进收藏本后音标还在。",
+          steps: [
+            { label: "划选 well-known，点跟随点", action: { type: "follow", source: "well-known" } },
+            { label: "翻译成功", action: { type: "succeed", translation: "众所周知" } },
+            { label: "加入收藏本", action: { type: "add" } },
+            { label: "划选 widget，点跟随点", action: { type: "follow", source: "widget" } },
+            { label: "翻译成功", action: { type: "succeed", translation: "小部件" } },
+            { label: "加入收藏本", action: { type: "add" } },
+            { label: "打开收藏本", action: { type: "open-book" } },
+          ],
+        },
+      ];
+
+      const SCREEN_LABEL = { page: "网页", popup: "工具栏弹出页", book: "收藏本" };
+      const PHASE_LABEL = { loading: "正在翻译", success: "翻译成功", failure: "翻译失败" };
+
+      let state = Notebook.createState();
+      let walkId = "word";
+      let walkStep = 0;
+      let walkAligned = true;
+      let walkNote = "";
+
+      function el(tag, attrs, children) {
+        const node = document.createElement(tag);
+        for (const [key, value] of Object.entries(attrs || {})) {
+          if (value == null || value === false) continue;
+          if (key === "class") node.className = value;
+          else if (key === "text") node.textContent = value;
+          else node.setAttribute(key, String(value));
+        }
+        for (const child of children || []) if (child) node.append(child);
+        return node;
+      }
+
+      function button(label, attrs, className = "chrome") {
+        return el("button", { type: "button", class: className, text: label, ...attrs });
+      }
+
+      function passageById(id) {
+        return PASSAGES.find((item) => item.id === id);
+      }
+
+      function demoTranslation(variant) {
+        const key = state.attempt?.key;
+        const row = PASSAGES.find((item) => Notebook.passageKey(item.source) === key);
+        if (!row) return variant === "later" ? "另一句当场译文" : "演示译文";
+        return variant === "later" ? row.later : row.first;
+      }
+
+      function visibleSpaces(text) {
+        return `「${String(text).replace(/ /g, "␣")}」`;
+      }
+
+      function dispatch(action) {
+        state = Notebook.reduce(state, action);
+        if (walkAligned) {
+          walkAligned = false;
+          walkNote = "你改用了浮层或「随意点」，下面的顺序不再对齐。重新点当前标签可以从头来。";
+        }
+        render();
+      }
+
+      function startWalk(id) {
+        walkId = id;
+        walkStep = 0;
+        walkAligned = true;
+        walkNote = "";
+        state = Notebook.createState();
+        render();
+      }
+
+      function takeStep(index) {
+        if (!walkAligned) {
+          walkNote = "顺序已经对不上。先重新点这个标签，再从第一步点。";
+          render();
+          return;
+        }
+        if (index !== walkStep) {
+          walkNote = "按从上到下的顺序点。蓝色的是下一步。";
+          render();
+          return;
+        }
+        const step = SCENARIOS.find((item) => item.id === walkId).steps[index];
+        walkStep += 1;
+        state = Notebook.reduce(state, step.action);
+        walkNote = walkStep >= SCENARIOS.find((item) => item.id === walkId).steps.length ? "这一条走完了。" : "";
+        render();
+      }
+
+      function renderCard(view) {
+        const attempt = view.attempt;
+        const card = el("div", { class: "card with-copy", id: "overlay" });
+        const bar = el("div", { class: "bar" });
+        const brand = el("span", { class: "brand" });
+        brand.append(el("span", { class: "logo" }), document.createTextNode("对照翻译"));
+        bar.append(
+          brand,
+          el("span", { class: "direction", text: "自动检测 → 简体中文" }),
+          el("button", { type: "button", class: "close", "aria-label": "关闭", "data-act": "dismiss", text: "×" }),
+        );
+        const source = el("p", { class: "source" });
+        source.append(el("span", { class: "source-text", text: attempt.key }));
+        if (attempt.phonetic) source.append(el("span", { class: "phonetic", text: attempt.phonetic }));
+        const body = el("div", { class: "body", role: "status" });
+        if (attempt.phase === "loading") {
+          body.setAttribute("aria-busy", "true");
+          body.append(
+            el("span", { class: "hidden", text: "翻译中…" }),
+            el("i", { class: "skeleton" }),
+            el("i", { class: "skeleton" }),
+            el("i", { class: "skeleton" }),
+          );
+        } else if (attempt.phase === "failure") {
+          body.append(el("div", { class: "failure", text: attempt.failureText }));
+        } else {
+          const translation = el("div", { class: "translation" });
+          translation.append(el("span", { class: "translation-text", text: attempt.liveTranslation }));
+          if (attempt.showSavedMark) translation.append(el("span", { class: "saved-mark", text: "已在收藏本" }));
+          body.append(translation);
+        }
+        const foot = el("div", { class: "foot" });
+        foot.append(el("button", { type: "button", class: "speak", "data-act": "speak", text: "朗读" }));
+        if (attempt.showCopy) {
+          foot.append(el("button", {
+            type: "button",
+            class: "copy",
+            "data-act": "copy",
+            text: view.copyAck ? "已复制" : "复制译文",
+          }));
+        }
+        if (attempt.showAdd) foot.append(el("button", { type: "button", class: "save", "data-act": "add", text: "加入收藏本" }));
+        card.append(bar, source, body, foot);
+        return card;
+      }
+
+      function renderArticle(activeKey) {
+        const block = el("div", { class: "passages" });
+        const words = el("p", {});
+        words.append(document.createTextNode("点一个单词："));
+        for (const id of ["summarize", "ephemeral", "Ephemeral", "hyphen", "widget"]) {
+          const item = passageById(id);
+          words.append(button(item.source, {
+            class: item.source === activeKey ? "on" : "",
+            "data-act": "follow",
+            "data-source": item.source,
+          }, ""));
+        }
+        const sentence = passageById("sentence");
+        const wrapping = passageById("sentence-word");
+        block.append(
+          words,
+          el("p", {}, [
+            button(sentence.source, { "data-act": "follow", "data-source": sentence.source, class: sentence.source === activeKey ? "on" : "" }, ""),
+          ]),
+          el("p", {}, [
+            button(wrapping.source, { "data-act": "follow", "data-source": wrapping.source, class: wrapping.source === activeKey ? "on" : "" }, ""),
+          ]),
+        );
+        return block;
+      }
+
+      function renderStage(view) {
+        const stage = document.getElementById("stage");
+        stage.replaceChildren();
+        if (view.screen === "popup") {
+          const popup = el("div", { class: "popup" });
+          popup.append(
+            button("翻译", { "data-act": "page-translate" }, ""),
+            button("恢复", { "data-act": "page-restore" }, ""),
+            button("收藏本", { "data-act": "open-book" }, ""),
+          );
+          stage.append(
+            el("div", { class: "paper" }, [
+              el("p", { class: "kicker", text: "工具栏弹出页。网页翻译的「翻译 / 恢复」还在，另有「收藏本」。显示方式、暂停和设置这次没放进来。" }),
+              popup,
+              button("回到网页", { "data-act": "show-page" }, "back"),
+            ]),
+          );
+          return;
+        }
+        if (view.screen === "book") {
+          const list = el("ul", { class: "book-list" });
+          if (view.entries.length === 0) {
+            list.append(el("li", { class: "empty", text: "收藏本里还没有内容。" }));
+          }
+          for (const entry of view.entries) {
+            const source = el("p", { class: "book-source" });
+            source.append(el("span", { text: entry.source }));
+            if (entry.phonetic) source.append(el("span", { class: "phonetic", text: entry.phonetic }));
+            list.append(el("li", { class: "entry", "data-source": entry.source }, [
+              source,
+              el("p", { class: "book-translation", text: entry.translation }),
+              button("删除", { "data-act": "delete", "data-id": entry.id }, "back"),
+            ]));
+          }
+          stage.append(el("div", { class: "paper" }, [
+            el("p", { class: "kicker", text: "收藏本。最新在最上面。不显示来源网页，不朗读，也不重新翻译。删掉之后，那段可以再加入。" }),
+            button("回到网页", { "data-act": "show-page" }, "back"),
+            list,
+          ]));
+          return;
+        }
+        const paper = el("div", { class: "paper" });
+        paper.append(el("p", {
+          class: "kicker",
+          text: view.selectionTranslate
+            ? "网页。点下面的词或句子，等于划选整段并点跟随点。译文浮层出现在下面。"
+            : "网页。划线翻译关着，点下面的词不会开始翻译。收藏本仍可从工具栏打开。",
+        }));
+        paper.append(renderArticle(view.attempt?.key ?? ""));
+        paper.append(button("打开工具栏弹出页", { "data-act": "open-popup" }, "back"));
+        if (view.attempt) paper.append(renderCard(view));
+        else paper.append(el("p", { class: "kicker", text: "还没有译文浮层。" }));
+        stage.append(paper);
+      }
+
+      function bookSummary(entries) {
+        if (entries.length === 0) return "（空）";
+        return entries
+          .map((entry, index) => {
+            const phonetic = entry.phonetic ? ` ${entry.phonetic}` : "（无音标）";
+            const place = index === 0 ? "最上面" : `第 ${index + 1} 条`;
+            return `${place}：${entry.source} ${phonetic} ｜ 收藏时译文：${entry.translation}`;
+          })
+          .join("\n");
+      }
+
+      function renderFields(view) {
+        const fields = document.getElementById("fields");
+        const attempt = view.attempt;
+        const rows = [
+          ["画面", SCREEN_LABEL[view.screen]],
+          ["划线翻译", view.selectionTranslate ? "开着" : "关着"],
+          ["译文浮层", attempt ? "开着" : "没打开"],
+          ["点跟随点时的原文", attempt ? visibleSpaces(attempt.sourceRaw) : "没有"],
+          ["比对用的原文", attempt ? attempt.key : "没有"],
+          ["一个单词", attempt ? (attempt.singleWord ? "是" : "否") : "没有"],
+          ["音标", attempt ? (attempt.phonetic ?? "无（句子）") : "没有"],
+          ["翻译阶段", attempt ? PHASE_LABEL[attempt.phase] : "没有"],
+          ["当场译文", attempt?.liveTranslation ?? "没有"],
+          ["失败说明", attempt?.failureText ?? "没有"],
+          ["收藏本里有这段", attempt ? (attempt.inBook ? "是" : "否") : "没有"],
+          ["收藏时的译文", attempt?.savedTranslation ?? "没有"],
+          ["浮层显示已在收藏本", attempt ? (attempt.showSavedMark ? "是" : "否") : "否"],
+          ["浮层有加入收藏本", attempt ? (attempt.showAdd ? "是" : "否") : "否"],
+          ["收藏本条数", String(view.entries.length)],
+          ["收藏本（最新在上）", bookSummary(view.entries)],
+        ];
+        fields.replaceChildren();
+        for (const [term, value] of rows) {
+          fields.append(el("dt", { text: term }), el("dd", { text: value }));
+        }
+      }
+
+      function renderWalk() {
+        const scenario = SCENARIOS.find((item) => item.id === walkId);
+        const tabs = document.getElementById("walk-tabs");
+        tabs.replaceChildren();
+        for (const item of SCENARIOS) {
+          tabs.append(button(item.title, {
+            "data-act": "walk",
+            "data-walk": item.id,
+            "aria-selected": item.id === walkId ? "true" : "false",
+          }));
+        }
+        document.getElementById("walk-watch").textContent = scenario.watch;
+        document.getElementById("walk-note").textContent = walkNote;
+        const list = document.getElementById("walk-steps");
+        list.replaceChildren();
+        scenario.steps.forEach((step, index) => {
+          let className = "chrome";
+          if (walkAligned && index === walkStep) className += " current";
+          else if (walkAligned && index < walkStep) className += " done";
+          const control = button(step.label, { "data-act": "step", "data-step": index }, className);
+          if (walkAligned && index === walkStep) control.setAttribute("data-current", "true");
+          list.append(el("li", {}, [control]));
+        });
+      }
+
+      function renderFree() {
+        const root = document.getElementById("free-actions");
+        const follow = el("div", {});
+        follow.append(el("h3", { text: "划选整段，并点跟随点" }));
+        const followRow = el("div", { class: "row" });
+        for (const item of PASSAGES) {
+          followRow.append(button(item.label || item.source, { "data-act": "follow", "data-source": item.source }));
+        }
+        follow.append(followRow);
+
+        const result = el("div", {});
+        result.append(el("h3", { text: "这次翻译的结果" }));
+        result.append(el("div", { class: "row" }, [
+          button("翻译成功", { "data-act": "succeed" }),
+          button("翻译成功，换成另一句当场译文", { "data-act": "succeed-later" }),
+          button("翻译失败", { "data-act": "fail" }),
+        ]));
+
+        const book = el("div", {});
+        book.append(el("h3", { text: "收藏本" }));
+        book.append(el("div", { class: "row" }, [
+          button("加入收藏本", { "data-act": "add" }),
+          button("打开收藏本", { "data-act": "open-book" }),
+          button("删除最上面一条", { "data-act": "delete-newest" }),
+          button("在浮层里再划一截", { "data-act": "clip" }),
+        ]));
+
+        const chrome = el("div", {});
+        chrome.append(el("h3", { text: "网页和工具栏" }));
+        chrome.append(el("div", { class: "row" }, [
+          button("打开工具栏弹出页", { "data-act": "open-popup" }),
+          button("回到网页", { "data-act": "show-page" }),
+          button("关掉译文浮层", { "data-act": "dismiss" }),
+          button("划线翻译开着", { "data-act": "selection-on" }),
+          button("划线翻译关着", { "data-act": "selection-off" }),
+          button("网页翻译：翻译", { "data-act": "page-translate" }),
+          button("网页翻译：恢复", { "data-act": "page-restore" }),
+        ]));
+        root.append(follow, result, book, chrome);
+      }
+
+      function render() {
+        const view = Notebook.present(state);
+        const change = document.getElementById("change");
+        change.textContent = view.lastChange;
+        change.classList.toggle("refused", Boolean(view.refusal));
+        renderStage(view);
+        renderFields(view);
+        renderWalk();
+      }
+
+      document.body.addEventListener("click", (event) => {
+        const target = event.target.closest("[data-act]");
+        if (!target) return;
+        const act = target.dataset.act;
+        if (act === "walk") {
+          startWalk(target.dataset.walk);
+          return;
+        }
+        if (act === "step") {
+          takeStep(Number(target.dataset.step));
+          return;
+        }
+        if (act === "follow") {
+          dispatch({ type: "follow", source: target.dataset.source });
+          return;
+        }
+        if (act === "succeed") {
+          dispatch({ type: "succeed", translation: demoTranslation("first") });
+          return;
+        }
+        if (act === "succeed-later") {
+          dispatch({ type: "succeed", translation: demoTranslation("later") });
+          return;
+        }
+        if (act === "fail") {
+          dispatch({ type: "fail" });
+          return;
+        }
+        if (act === "add") {
+          dispatch({ type: "add" });
+          return;
+        }
+        if (act === "delete") {
+          dispatch({ type: "delete", id: target.dataset.id });
+          return;
+        }
+        if (act === "delete-newest") {
+          dispatch({ type: "delete-newest" });
+          return;
+        }
+        if (act === "clip") {
+          dispatch({ type: "clip", fragment: "Sum" });
+          return;
+        }
+        if (act === "selection-on") {
+          dispatch({ type: "set-selection-translate", enabled: true });
+          return;
+        }
+        if (act === "selection-off") {
+          dispatch({ type: "set-selection-translate", enabled: false });
+          return;
+        }
+        dispatch({ type: act });
+      });
+
+      window.addEventListener("error", (event) => {
+        const change = document.getElementById("change");
+        if (change) change.textContent = `页面脚本出错：${event.message}`;
+      });
+
+      renderFree();
+      render();
+    </script>
+  </body>
+</html>

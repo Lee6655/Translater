@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test",
     "check": "npm test",
-    "prototype:selection-speech": "open test/manual/selection-speech.prototype.html"
+    "prototype:selection-speech": "open test/manual/selection-speech.prototype.html",
+    "prototype:selection-notebook": "open test/manual/selection-notebook.prototype.html"
   }
 }
