@@ -1,0 +1,868 @@
+<!doctype html>
+<!--
+  原型，可丢弃。不是扩展本身。
+  三个方案，用 ?variant=A|B|C 切换，底栏和左右方向键也能切。
+  问题：词典义项怎么排，那句简洁译文还留不留。
+  词性缩写放在音标后面。中文义项前用同一个缩写作记号，不写「作为名词的解释」。
+  词典义项是写在本页里的演示。朗读、复制、收藏没有接线。刷新即清空。
+-->
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>单词词性与词典义项原型</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page: #f3f4f6;
+        --ink: #1c1917;
+        --quiet: #57534e;
+        --paper: #fff;
+        --line: rgb(0 0 0 / 8%);
+        --chip: #f2f3f5;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page: #14161a;
+          --ink: #e7e5e4;
+          --quiet: #a8a29e;
+          --paper: #1c1e22;
+          --line: rgb(255 255 255 / 10%);
+          --chip: #2a2d33;
+        }
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        padding-bottom: 88px;
+        background: var(--page);
+        color: var(--ink);
+        font: 16px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      }
+
+      .wrap {
+        width: min(40rem, calc(100% - 32px));
+        margin: 0 auto;
+      }
+
+      header.wrap { padding-top: 28px; }
+
+      h1, h2, .passage, .more {
+        font-family: Georgia, "Iowan Old Style", "Songti SC", serif;
+      }
+
+      h1 {
+        margin: 8px 0 12px;
+        font-size: 2rem;
+        font-weight: 650;
+        line-height: 1.25;
+        letter-spacing: -0.02em;
+      }
+
+      h2 {
+        margin: 28px 0 8px;
+        font-size: 0.95rem;
+        font-family: system-ui, -apple-system, "PingFang SC", sans-serif;
+      }
+
+      .banner {
+        margin: 0;
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: #111;
+        color: #fff;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .question { margin: 16px 0; }
+
+      .assumptions {
+        margin: 0 0 8px;
+        padding: 14px 16px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--paper);
+      }
+
+      .assumptions h2 { margin: 0 0 8px; }
+      .assumptions ol { margin: 0; padding-left: 1.2rem; }
+      .assumptions li { margin: 4px 0; }
+
+      .samples {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 16px 0 8px;
+      }
+
+      .samples button {
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--paper);
+        color: var(--ink);
+        padding: 6px 12px;
+        font: inherit;
+        font-size: 14px;
+        cursor: pointer;
+      }
+
+      .samples button[aria-pressed="true"] {
+        background: #111;
+        color: #fff;
+        border-color: #111;
+      }
+
+      .stage { position: relative; padding-top: 8px; }
+
+      .dateline {
+        margin: 0;
+        color: var(--quiet);
+        font-size: 13px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .passage, .more {
+        margin: 0 0 1rem;
+        font-size: 1.2rem;
+        line-height: 1.75;
+      }
+
+      mark {
+        background: #b3d7ff;
+        color: inherit;
+        padding: 0 1px;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        mark { background: #1d4e89; }
+      }
+
+      .blurb, .state {
+        margin-top: 20px;
+        padding: 12px 14px;
+        border-radius: 8px;
+        background: var(--chip);
+      }
+
+      .blurb { margin-bottom: 0; font-weight: 600; }
+      .state {
+        margin: 8px 0 0;
+        overflow: auto;
+        font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        white-space: pre-wrap;
+      }
+
+      .switcher {
+        position: fixed;
+        z-index: 30;
+        left: 50%;
+        bottom: 16px;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 6px;
+        border-radius: 999px;
+        background: #111;
+        color: #fff;
+        box-shadow: 0 10px 28px rgb(0 0 0 / 35%);
+        font: 13px/1 system-ui, -apple-system, "PingFang SC", sans-serif;
+      }
+
+      .switcher button {
+        all: unset;
+        width: 36px;
+        height: 36px;
+        border-radius: 999px;
+        text-align: center;
+        cursor: pointer;
+        font-size: 18px;
+      }
+
+      .switcher button:hover { background: rgb(255 255 255 / 14%); }
+      .switcher button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+      .switcher span {
+        min-width: 14rem;
+        padding: 0 8px;
+        text-align: center;
+        font-weight: 650;
+      }
+
+      #card-slot { position: absolute; z-index: 2; }
+
+      @media (max-width: 720px) {
+        #card-slot {
+          position: static;
+          left: auto !important;
+          top: auto !important;
+          margin-top: 12px;
+        }
+
+        .stage { padding-bottom: 0 !important; }
+      }
+
+      .card {
+        all: initial;
+        --bg: #fff;
+        --fg: #1f2329;
+        --muted: #8a8f99;
+        --line: rgb(0 0 0 / 8%);
+        --chip: #f2f3f5;
+        --hover: rgb(0 0 0 / 6%);
+        --accent: #3b82f6;
+        --source: #5c6370;
+        display: block;
+        box-sizing: border-box;
+        width: min(400px, calc(100vw - 16px));
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--bg);
+        color: var(--fg);
+        font: 14px/1.5 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+        box-shadow: 0 8px 28px rgb(0 0 0 / 14%), 0 2px 6px rgb(0 0 0 / 8%);
+        text-align: start;
+      }
+
+      .card.is-wide { width: min(560px, calc(100vw - 16px)); }
+
+      @media (prefers-color-scheme: dark) {
+        .card {
+          --bg: #25272b;
+          --fg: #e8eaed;
+          --muted: #9aa0a6;
+          --line: rgb(255 255 255 / 10%);
+          --chip: #33363b;
+          --hover: rgb(255 255 255 / 8%);
+          --accent: #60a5fa;
+          --source: var(--muted);
+          box-shadow: 0 8px 28px rgb(0 0 0 / 50%);
+        }
+      }
+
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 8px 8px 14px;
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+        color: var(--muted);
+        cursor: grab;
+        user-select: none;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--fg);
+      }
+
+      .logo {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+
+      .direction {
+        margin-right: auto;
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: var(--chip);
+        white-space: nowrap;
+      }
+
+      .star, .close {
+        all: unset;
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        color: var(--muted);
+      }
+
+      .source {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: 8px;
+        row-gap: 4px;
+        margin: 0;
+        padding: 12px 14px 0;
+        color: var(--source);
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.5;
+      }
+
+      .source-text {
+        max-width: 100%;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .card.is-sentence .source-text {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        line-clamp: 3;
+        max-height: calc(1.5em * 3);
+        overflow: hidden;
+      }
+
+      .phonetic { font-size: 13px; font-weight: 400; }
+
+      .body { padding: 8px 14px 4px; }
+
+      .translation {
+        margin: 0 0 8px;
+        font-size: 17px;
+        font-weight: 600;
+        line-height: 1.7;
+        overflow-wrap: anywhere;
+      }
+
+      .icon-row {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 2px 14px 8px;
+        user-select: none;
+      }
+
+      .icon-row button {
+        all: unset;
+        box-sizing: border-box;
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 6px;
+        color: var(--fg);
+      }
+
+      .icon-row button svg { display: block; width: 16px; height: 16px; }
+
+      .pos-abbr {
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--fg);
+        font: italic 600 13px/1.5 Georgia, "Iowan Old Style", "Times New Roman", serif;
+      }
+
+      .pos-abbr + .pos-abbr { margin-left: 0.45em; }
+
+      button.pos-abbr { cursor: pointer; }
+
+      button.pos-abbr[aria-pressed="true"] {
+        color: var(--accent);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      button.pos-abbr:focus-visible {
+        outline: 2px solid var(--accent);
+        border-radius: 2px;
+      }
+
+      .sense-mark {
+        flex: none;
+        width: 2.4em;
+        color: var(--muted);
+        font: italic 600 13px/1 Georgia, "Iowan Old Style", "Times New Roman", serif;
+      }
+
+      .v-a .sense {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin: 0;
+        padding: 8px 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .v-a .sense:first-child { border-top: 0; padding-top: 2px; }
+
+      .v-a .gloss {
+        flex: 1;
+        min-width: 0;
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 1.65;
+        overflow-wrap: anywhere;
+      }
+
+      .v-b .lex {
+        margin: 4px 0 8px;
+        padding-top: 8px;
+        border-top: 1px solid var(--line);
+      }
+
+      .v-b .lex-kicker {
+        margin: 0 0 4px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .v-b .lex-row {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin: 3px 0;
+        color: var(--source);
+        font-size: 13px;
+        font-weight: 400;
+        line-height: 1.55;
+      }
+
+      .v-c .pair-head .sense-mark {
+        width: auto;
+        color: var(--fg);
+        font-size: 13px;
+      }
+
+      .v-c .split {
+        display: grid;
+        grid-template-columns: 9.25rem 1fr;
+        align-items: stretch;
+      }
+
+      .v-c .head {
+        padding: 12px 12px 8px;
+        border-right: 1px solid var(--line);
+        background: var(--chip);
+      }
+
+      .v-c .headword {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 700;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+      }
+
+      .v-c .meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 6px 8px;
+        margin: 4px 0 0;
+      }
+
+      .v-c .head .phonetic { color: var(--source); }
+
+      .v-c .model {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.45;
+      }
+
+      .v-c .pairs { min-width: 0; }
+
+      .v-c .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .v-c .pair.pair-head {
+        padding-top: 8px;
+        padding-bottom: 6px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .v-c .en {
+        color: var(--source);
+        font-size: 13px;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+
+      .v-c .zh {
+        font-size: 16px;
+        font-weight: 650;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+
+      .v-c .head .icon-row,
+      .v-c .pairs .icon-row { padding-left: 12px; padding-right: 12px; }
+    </style>
+  </head>
+  <body>
+    <header class="wrap">
+      <p class="banner">原型，可丢弃。不是扩展本身。底栏切换方案，左右方向键同样有效。</p>
+      <p class="question">词性用英文缩写，放在音标后面。三个方案还在争词典义项怎么排，以及那句简洁译文留不留。</p>
+      <div class="samples" id="samples"></div>
+    </header>
+
+    <div class="wrap stage" id="stage">
+      <div class="stage-copy">
+        <p class="dateline">Example News · World</p>
+        <h1>The crowd did not stay</h1>
+        <p class="passage" id="passage"></p>
+        <p class="more">The road behind them was already empty. A bus pulled in, then left with three passengers.</p>
+      </div>
+      <div id="card-slot"></div>
+    </div>
+
+    <div class="wrap">
+      <p class="blurb" id="blurb"></p>
+      <section class="assumptions">
+        <h2>假设</h2>
+        <ol>
+          <li>只有一个单词才加词性和词典义项。句子三个方案长得一样，就是现在的浮层。</li>
+          <li>词性缩写放在音标后面，中文义项前用同一个缩写作记号：n. v. adj. adv.。不写「作为名词的解释」。样例里没有介词和代词。</li>
+          <li>音标用扩展里已经打包的那一条。不按词性拆成不同读音。</li>
+          <li>词典义项是写在这一页里的演示，用来看版式。它不是某本词典的原文，也不是服务商返回的那句译文。</li>
+          <li>义项按固定顺序排，不跟着当前这句话重排。bank 先列出「银行」，文章里这个词是河岸；简洁译文写成「河岸」。</li>
+          <li>朗读、复制、收藏星只是样子。点了没有反应。</li>
+        </ol>
+      </section>
+      <h2>状态</h2>
+      <pre class="state" id="state"></pre>
+    </div>
+
+    <nav class="switcher" aria-label="方案切换">
+      <button type="button" id="prev" aria-label="上一个方案">←</button>
+      <span id="switch-label"></span>
+      <button type="button" id="next" aria-label="下一个方案">→</button>
+    </nav>
+
+    <script>
+      const POS = { adj: 'adj.', n: 'n.', v: 'v.', adv: 'adv.' };
+
+      const VARIANTS = [
+        {
+          id: 'A',
+          name: '义项即译文',
+          blurb: '简洁译文不出现。音标后面是词性缩写，每段中文义项前用同一个缩写作记号。',
+        },
+        {
+          id: 'B',
+          name: '大字译文，词典在下',
+          blurb: '简洁译文仍是最大的那一行，不按词性拆开。词典里每一组中文前用 n. v. 这类缩写作记号。',
+        },
+        {
+          id: 'C',
+          name: '中英对照',
+          blurb: '卡片变宽。点音标后面的缩写，右边只展开这个词性，中文一列的标题就是这个缩写。简洁译文缩在词头下面。',
+        },
+      ];
+
+      const SAMPLES = [
+        {
+          id: 'ephemeral',
+          label: 'ephemeral',
+          kind: 'word',
+          source: 'ephemeral',
+          phonetic: '/ɪˈfɛmɚəl/',
+          concise: '短暂的',
+          senses: [
+            {
+              pos: 'adj',
+              pairs: [
+                ['lasting a very short time', '持续极短的'],
+                ['gone almost as soon as it shows up', '刚出现就消失的'],
+              ],
+            },
+            {
+              pos: 'n',
+              pairs: [['a thing that lasts only briefly', '只存在很短时间的事物']],
+            },
+          ],
+        },
+        {
+          id: 'bank',
+          label: 'bank',
+          kind: 'word',
+          source: 'bank',
+          phonetic: '/ˈbæŋk/',
+          concise: '河岸',
+          senses: [
+            {
+              pos: 'n',
+              pairs: [
+                ['a business that keeps and lends money', '银行'],
+                ['the land along the edge of a river', '河岸'],
+                ['a store kept for later use', '存着备用的一批东西'],
+              ],
+            },
+            {
+              pos: 'v',
+              pairs: [
+                ['to put money into a bank', '把钱存进银行'],
+                ['to pile something into a heap', '堆成一堆'],
+              ],
+            },
+          ],
+        },
+        {
+          id: 'quickly',
+          label: 'quickly',
+          kind: 'word',
+          source: 'quickly',
+          phonetic: '/ˈkwɪkli/',
+          concise: '迅速地',
+          senses: [
+            {
+              pos: 'adv',
+              pairs: [
+                ['at a fast speed', '迅速地'],
+                ['after only a short wait', '过不多久'],
+              ],
+            },
+          ],
+        },
+        {
+          id: 'sentence',
+          label: '整句',
+          kind: 'sentence',
+          source: 'People moved quickly along the bank and were gone.',
+          phonetic: null,
+          concise: '人们沿着河岸迅速离开，然后就不见了。',
+          senses: [],
+        },
+      ];
+
+      const SPEAK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M4 10h3.4L11.2 6.1v11.8L7.4 14H4v-4z"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M14.3 9.2a3.5 3.5 0 0 1 0 5.6"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M16.8 7.1a6.2 6.2 0 0 1 0 9.8"/></svg>';
+      const COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M7 15.4V6.6A1.6 1.6 0 0 1 8.6 5H16"/></svg>';
+      const STAR = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>';
+      const CLOSE = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 4 L12 12 M12 4 L4 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>';
+
+      function escapeHtml(text) {
+        return String(text).replace(/[&<>"']/g, (ch) => ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;',
+        }[ch]));
+      }
+
+      function params() {
+        const url = new URL(location.href);
+        const variantId = url.searchParams.get('variant');
+        const sampleId = url.searchParams.get('sample');
+        const variant = VARIANTS.find((item) => item.id === variantId) ?? VARIANTS[0];
+        const sample = SAMPLES.find((item) => item.id === sampleId) ?? SAMPLES[0];
+        const requested = url.searchParams.get('pos');
+        const pos = sample.senses.some((sense) => sense.pos === requested)
+          ? requested
+          : (sample.senses[0]?.pos ?? null);
+        return { variant, sample, pos };
+      }
+
+      function setParams(patch) {
+        const url = new URL(location.href);
+        for (const [key, value] of Object.entries(patch)) {
+          if (value == null || value === '') url.searchParams.delete(key);
+          else url.searchParams.set(key, value);
+        }
+        history.replaceState(null, '', url);
+        render();
+      }
+
+      function cycle(step) {
+        const { variant, sample, pos } = params();
+        const index = VARIANTS.findIndex((item) => item.id === variant.id);
+        const next = VARIANTS[(index + step + VARIANTS.length) % VARIANTS.length];
+        setParams({ variant: next.id, sample: sample.id, pos });
+      }
+
+      function iconRow(label) {
+        return `<div class="icon-row"><button type="button" disabled aria-label="${label}朗读">${SPEAK}</button><button type="button" disabled aria-label="${label}复制">${COPY}</button></div>`;
+      }
+
+      function bar() {
+        return `<div class="bar"><span class="brand"><span class="logo"></span>对照翻译</span><span class="direction">自动检测 → 简体中文</span><button type="button" class="star" disabled aria-label="加入收藏本">${STAR}</button><button type="button" class="close" disabled aria-label="关闭">${CLOSE}</button></div>`;
+      }
+
+      function glossLine(sense) {
+        return sense.pairs.map((pair) => pair[1]).join('；');
+      }
+
+      function posMarks(sample, active) {
+        return sample.senses.map((sense) => {
+          const label = POS[sense.pos];
+          if (active == null) return `<span class="pos-abbr">${label}</span>`;
+          const pressed = sense.pos === active;
+          return `<button type="button" class="pos-abbr" data-pos="${sense.pos}" aria-pressed="${pressed}">${label}</button>`;
+        }).join('');
+      }
+
+      function sourceLine(sample) {
+        return `<p class="source"><span class="source-text">${escapeHtml(sample.source)}</span><span class="phonetic">${escapeHtml(sample.phonetic)}</span>${posMarks(sample)}</p>`;
+      }
+
+      function sentenceCard(sample) {
+        return `<div class="card is-sentence">${bar()}<p class="source"><span class="source-text">${escapeHtml(sample.source)}</span></p>${iconRow('原文')}<div class="body"><p class="translation">${escapeHtml(sample.concise)}</p></div>${iconRow('译文')}</div>`;
+      }
+
+      function senseMark(sense) {
+        return `<span class="sense-mark">${POS[sense.pos]}</span>`;
+      }
+
+      function variantA(sample) {
+        const rows = sample.senses.map((sense) => `<p class="sense">${senseMark(sense)}<span class="gloss">${escapeHtml(glossLine(sense))}</span></p>`).join('');
+        return `<div class="card v-a">${bar()}${sourceLine(sample)}${iconRow('原文')}<div class="body">${rows}</div>${iconRow('译文')}</div>`;
+      }
+
+      function variantB(sample) {
+        const rows = sample.senses.map((sense) => `<p class="lex-row">${senseMark(sense)}<span>${escapeHtml(glossLine(sense))}</span></p>`).join('');
+        return `<div class="card v-b">${bar()}${sourceLine(sample)}${iconRow('原文')}<div class="body"><p class="translation">${escapeHtml(sample.concise)}</p><div class="lex"><p class="lex-kicker">词典</p>${rows}</div></div>${iconRow('译文')}</div>`;
+      }
+
+      function variantC(sample, pos) {
+        const active = sample.senses.find((sense) => sense.pos === pos) ?? sample.senses[0];
+        const pairs = active.pairs.map((pair) => `<div class="pair"><span class="en">${escapeHtml(pair[0])}</span><span class="zh">${escapeHtml(pair[1])}</span></div>`).join('');
+        return `<div class="card v-c is-wide">${bar()}<div class="split"><div class="head"><p class="headword">${escapeHtml(sample.source)}</p><p class="meta"><span class="phonetic">${escapeHtml(sample.phonetic)}</span>${posMarks(sample, active.pos)}</p><p class="model">简洁：${escapeHtml(sample.concise)}</p>${iconRow('原文')}</div><div class="pairs"><div class="pair pair-head"><span>英文释义</span><span class="sense-mark">${POS[active.pos]}</span></div>${pairs}${iconRow('译文')}</div></div></div>`;
+      }
+
+      function passageHtml(id) {
+        const word = (token, sampleId) => (id === sampleId ? `<mark>${token}</mark>` : token);
+        if (id === 'sentence') {
+          return `By dusk the crowd was ephemeral. <mark>People moved quickly along the bank and were gone.</mark>`;
+        }
+        return `By dusk the crowd was ${word('ephemeral', 'ephemeral')}. People moved ${word('quickly', 'quickly')} along the ${word('bank', 'bank')} and were gone.`;
+      }
+
+      function conciseStatus(sample, variant) {
+        if (sample.kind === 'sentence') return '主译文。句子不显示词典';
+        if (variant.id === 'A') return '不显示';
+        if (variant.id === 'B') return '主译文';
+        return '词头下面的小字';
+      }
+
+      function visibleSenses(sample, variant, pos) {
+        if (sample.kind === 'sentence') return [];
+        const senses = variant.id === 'C'
+          ? sample.senses.filter((sense) => sense.pos === pos)
+          : sample.senses;
+        return senses.map((sense) => ({
+          词性: POS[sense.pos],
+          中文记号: POS[sense.pos],
+          中文: sense.pairs.map((pair) => pair[1]),
+          英文释义: variant.id === 'C' ? sense.pairs.map((pair) => pair[0]) : '这一方案不显示',
+        }));
+      }
+
+      function remember(variant, sample, pos) {
+        const url = new URL(location.href);
+        url.searchParams.set('variant', variant.id);
+        url.searchParams.set('sample', sample.id);
+        if (pos) url.searchParams.set('pos', pos);
+        else url.searchParams.delete('pos');
+        const next = `${url.pathname}${url.search}${url.hash}`;
+        const current = `${location.pathname}${location.search}${location.hash}`;
+        if (next !== current) history.replaceState(null, '', url);
+      }
+
+      function render() {
+        const { variant, sample, pos } = params();
+        remember(variant, sample, pos);
+        document.getElementById('passage').innerHTML = passageHtml(sample.id);
+        document.getElementById('samples').replaceChildren(...SAMPLES.map((item) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = item.label;
+          button.setAttribute('aria-pressed', String(item.id === sample.id));
+          button.addEventListener('click', () => setParams({
+            variant: variant.id,
+            sample: item.id,
+            pos: item.senses[0]?.pos ?? null,
+          }));
+          return button;
+        }));
+
+        const slot = document.getElementById('card-slot');
+        if (sample.kind === 'sentence') slot.innerHTML = sentenceCard(sample);
+        else if (variant.id === 'A') slot.innerHTML = variantA(sample);
+        else if (variant.id === 'B') slot.innerHTML = variantB(sample);
+        else slot.innerHTML = variantC(sample, pos);
+
+        slot.querySelectorAll('[data-pos]').forEach((button) => {
+          button.addEventListener('click', () => setParams({
+            variant: variant.id,
+            sample: sample.id,
+            pos: button.dataset.pos,
+          }));
+        });
+
+        document.getElementById('switch-label').textContent = `${variant.id}（${variant.name}）`;
+        document.getElementById('blurb').textContent = sample.kind === 'sentence'
+          ? '这是句子。三个方案相同：没有音标，没有词性，没有词典义项，只有现在这句译文。'
+          : variant.blurb;
+
+        const state = {
+          方案: `${variant.id} ${variant.name}`,
+          选区: sample.source,
+          是单词: sample.kind === 'word',
+          音标: sample.phonetic,
+          词性: sample.senses.map((sense) => POS[sense.pos]),
+          词性位置: sample.kind === 'sentence' ? '句子没有词性' : '音标后面',
+          正在看的词性: sample.kind === 'sentence'
+            ? '句子没有词性'
+            : (variant.id === 'C' ? POS[pos] : '音标后面同时列出'),
+          简洁译文: conciseStatus(sample, variant),
+          词典义项: sample.kind === 'sentence' ? '句子不显示' : visibleSenses(sample, variant, pos),
+        };
+        document.getElementById('state').textContent = JSON.stringify(state, null, 2);
+        placeCard();
+      }
+
+      function placeCard() {
+        const stage = document.getElementById('stage');
+        const slot = document.getElementById('card-slot');
+        const mark = document.querySelector('#passage mark');
+        if (window.matchMedia('(max-width: 720px)').matches || !mark) {
+          stage.style.paddingBottom = '';
+          return;
+        }
+        const stageBox = stage.getBoundingClientRect();
+        const markBox = mark.getBoundingClientRect();
+        const width = slot.offsetWidth;
+        const leftInViewport = Math.min(Math.max(8, markBox.left), window.innerWidth - width - 8);
+        const top = markBox.bottom - stageBox.top + 8;
+        slot.style.left = `${leftInViewport - stageBox.left}px`;
+        slot.style.top = `${top}px`;
+        const copyHeight = stage.querySelector('.stage-copy').offsetHeight;
+        stage.style.paddingBottom = `${Math.max(24, top + slot.offsetHeight - copyHeight + 20)}px`;
+      }
+
+      document.getElementById('prev').addEventListener('click', () => cycle(-1));
+      document.getElementById('next').addEventListener('click', () => cycle(1));
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        const active = document.activeElement;
+        if (!active) return;
+        const tag = active.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || active.isContentEditable) return;
+        if (active.closest('.card')) return;
+        event.preventDefault();
+        cycle(event.key === 'ArrowRight' ? 1 : -1);
+      });
+      window.addEventListener('resize', placeCard);
+      render();
+    </script>
+  </body>
+</html>

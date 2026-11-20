@@ -5,12 +5,14 @@ import { commitPassage, createNotebookStore, isSingleWord } from '../core/select
 import { SPEAK_SOURCE_LABEL, SPEAK_TRANSLATION_LABEL, STOP_LABEL, nextSpeech, speakBlock, speechLangFor, stopSpeaking, voicesReady } from '../core/selection-speech.js';
 import { createSelectionSession } from '../core/selection-session.js';
 import { DEFAULT_SETTINGS } from '../core/settings.js';
+import { wordCardView, wordTranslationText } from '../core/word-card.js';
 import { createEngineProxy } from './engine-proxy.js';
 
 const SETTINGS_DEFAULTS = {
   selectionTranslate: DEFAULT_SETTINGS.selectionTranslate,
   webTargetLanguage: DEFAULT_SETTINGS.webTargetLanguage,
   pausedHosts: DEFAULT_SETTINGS.pausedHosts,
+  wordCard: DEFAULT_SETTINGS.wordCard,
 };
 
 const DOT_TAG = 'duizhao-selection-dot';
@@ -46,6 +48,7 @@ let speakButtons = [];
 let overlayTranslation = '';
 const notebook = createNotebookStore(chrome.storage.local);
 let overlayMark = { phonetic: null, saved: false };
+let overlayActivePos = null;
 let overlayPhoneticError = null;
 let phoneticTask = Promise.resolve(null);
 let dictionaryTask = null;
@@ -153,6 +156,116 @@ function fillSource(sourceEl, source, phonetic) {
   span.className = 'phonetic';
   span.textContent = phonetic;
   sourceEl.append(span);
+}
+
+function posMarkElement(mark, { button = false, pressed = false, pos = '' } = {}) {
+  const el = document.createElement(button ? 'button' : 'span');
+  if (button) el.type = 'button';
+  el.className = 'pos-abbr';
+  el.textContent = mark;
+  if (!button) return el;
+  el.dataset.pos = pos;
+  el.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+  el.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    overlayActivePos = pos;
+    paint(session.snapshot());
+  });
+  return el;
+}
+
+function appendPosChoices(parent, view) {
+  for (const choice of view.choices) {
+    parent.append(posMarkElement(choice.mark, {
+      button: view.wide,
+      pressed: choice.pos === view.activePos,
+      pos: choice.pos,
+    }));
+  }
+}
+
+function appendGlossSections(parent, view) {
+  if (view.showHero) {
+    const hero = document.createElement('div');
+    hero.className = 'translation';
+    hero.textContent = view.concise;
+    parent.append(hero);
+  }
+  if (view.sections.length === 0) return;
+  const list = document.createElement('div');
+  list.className = view.showHero ? 'lex' : 'glosses';
+  if (view.showHero) {
+    const kicker = document.createElement('p');
+    kicker.className = 'lex-kicker';
+    kicker.textContent = '词典';
+    list.append(kicker);
+  }
+  for (const section of view.sections) {
+    const row = document.createElement('p');
+    row.className = view.showHero ? 'lex-row' : 'sense';
+    if (section.mark) row.append(posMarkElement(section.mark));
+    const gloss = document.createElement('span');
+    gloss.className = 'translation';
+    gloss.textContent = section.zh;
+    row.append(gloss);
+    list.append(row);
+  }
+  parent.append(list);
+}
+
+function buildColumns(view, source, phonetic, kind) {
+  const split = document.createElement('div');
+  split.className = 'split';
+  const head = document.createElement('div');
+  head.className = 'head';
+  const word = document.createElement('p');
+  word.className = 'headword';
+  word.textContent = source ?? '';
+  const meta = document.createElement('p');
+  meta.className = 'meta';
+  if (phonetic) {
+    const mark = document.createElement('span');
+    mark.className = 'phonetic';
+    mark.textContent = phonetic;
+    meta.append(mark);
+  }
+  appendPosChoices(meta, view);
+  head.append(word, meta);
+  if (view.showCaption) {
+    const caption = document.createElement('p');
+    caption.className = 'model';
+    caption.textContent = `简洁：${view.concise}`;
+    head.append(caption);
+  }
+  head.append(toolRow('source', selectionToolRow('source', kind)));
+  const pairs = document.createElement('div');
+  pairs.className = 'pairs';
+  const section = view.sections[0];
+  const labels = document.createElement('div');
+  labels.className = 'pair pair-head';
+  const enLabel = document.createElement('span');
+  enLabel.textContent = '英文释义';
+  const zhLabel = document.createElement('span');
+  zhLabel.className = 'sense-mark';
+  zhLabel.textContent = section?.mark ?? '';
+  labels.append(enLabel, zhLabel);
+  pairs.append(labels);
+  for (const pair of section?.pairs ?? []) {
+    const row = document.createElement('div');
+    row.className = 'pair';
+    const en = document.createElement('span');
+    en.className = 'en';
+    en.textContent = pair.en;
+    const zh = document.createElement('span');
+    zh.className = 'translation';
+    zh.textContent = pair.zh;
+    row.append(en, zh);
+    pairs.append(row);
+  }
+  pairs.append(toolRow('translation', selectionToolRow('translation', kind)));
+  split.append(head, pairs);
+  return split;
 }
 
 function readDictionary() {
@@ -302,6 +415,7 @@ async function translateFromDot(event) {
   event.preventDefault();
   event.stopPropagation();
   const source = overlaySource;
+  overlayActivePos = null;
   overlayMark = { phonetic: null, saved: false };
   overlayPhoneticError = null;
   const pending = session.translate();
@@ -368,7 +482,8 @@ function paint(view) {
   }
 }
 
-function overlayElement({ kind, text }, source) {
+function overlayElement(overlay, source) {
+  const { kind, text } = overlay;
   const host = document.createElement(OVERLAY_TAG);
   host.setAttribute('role', 'dialog');
   host.setAttribute('aria-label', '划线翻译');
@@ -393,8 +508,16 @@ function overlayElement({ kind, text }, source) {
       <p class="source"></p>
       <div class="body" role="status"></div>
     </div>`;
+  const wordView = kind === 'translation' && isSingleWord(source)
+    ? wordCardView({
+      card: settings.wordCard,
+      entry: overlay.entry ?? { concise: text ?? '', senses: [] },
+      activePos: overlayActivePos,
+    })
+    : null;
   const sourceEl = root.querySelector('.source');
   fillSource(sourceEl, parts.source, parts.phonetic);
+  if (wordView && !wordView.wide) appendPosChoices(sourceEl, wordView);
   if (overlayPhoneticError) {
     const note = document.createElement('p');
     note.className = 'phonetic-error';
@@ -427,6 +550,8 @@ function overlayElement({ kind, text }, source) {
     content.className = 'failure';
     content.textContent = text ?? '';
     body.append(content);
+  } else if (wordView) {
+    appendGlossSections(body, wordView);
   } else {
     const content = document.createElement('div');
     content.className = 'translation';
@@ -435,6 +560,7 @@ function overlayElement({ kind, text }, source) {
   }
 
   const card = root.querySelector('.card');
+  if (wordView?.wide) card.classList.add('is-wide');
   // 只有正文划选放行鼠标默认行为。标题栏、按钮和留白仍按下不改页面选区，避免被当成改划关掉浮层。
   card.addEventListener('mousedown', (event) => {
     overlayPointer = true;
@@ -443,11 +569,19 @@ function overlayElement({ kind, text }, source) {
   });
   attachDrag(host, root.querySelector('.bar'));
   card.classList.add('with-copy');
-  overlayTranslation = parts.translation ?? '';
+  overlayTranslation = wordView ? wordTranslationText(wordView) : (parts.translation ?? '');
   speakButtons = [];
-  const sourceAnchor = root.querySelector('.phonetic-error') ?? sourceEl;
-  sourceAnchor.after(toolRow('source', selectionToolRow('source', kind)));
-  body.after(toolRow('translation', selectionToolRow('translation', kind)));
+  if (wordView?.wide) {
+    const split = buildColumns(wordView, parts.source, parts.phonetic, kind);
+    sourceEl.remove();
+    body.remove();
+    root.querySelector('.bar').after(split);
+    if (overlayPhoneticError) split.querySelector('.head').append(root.querySelector('.phonetic-error'));
+  } else {
+    const sourceAnchor = root.querySelector('.phonetic-error') ?? sourceEl;
+    sourceAnchor.after(toolRow('source', selectionToolRow('source', kind)));
+    body.after(toolRow('translation', selectionToolRow('translation', kind)));
+  }
   applySpeakButtons();
   return host;
 }
@@ -729,7 +863,7 @@ window.addEventListener('pagehide', () => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
-  if (!['selectionTranslate', 'webTargetLanguage', 'pausedHosts'].some((key) => key in changes)) return;
+  if (!['selectionTranslate', 'webTargetLanguage', 'pausedHosts', 'wordCard'].some((key) => key in changes)) return;
   refreshSettings();
 });
 

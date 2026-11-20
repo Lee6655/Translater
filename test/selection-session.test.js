@@ -283,3 +283,36 @@ test('提示与错误文案不包含完整密钥', async () => {
   const result = await translate();
   assert.doesNotMatch(result.overlay.text, new RegExp(apiKey));
 });
+
+test('一个单词要词典条目，句子仍要原来的一句译文', async () => {
+  const requests = [];
+  const engine = {
+    async translate(texts, targetLanguage) {
+      requests.push({ kind: 'sentence', texts, targetLanguage });
+      return ['人们很快离开。'];
+    },
+    async translateWord(text, targetLanguage) {
+      requests.push({ kind: 'word', text, targetLanguage });
+      return {
+        concise: '河岸',
+        senses: [{ pos: 'n', mark: 'n.', zh: ['河岸'], en: ['river bank'] }],
+      };
+    },
+  };
+  const word = session({ engine, requests });
+  word.release(body('bank'));
+  const wordResult = await word.translate();
+  assert.deepEqual(requests, [{ kind: 'word', text: 'bank', targetLanguage: 'zh-Hans' }]);
+  assert.equal(wordResult.overlay.text, '河岸');
+  assert.equal(wordResult.overlay.entry.senses[0].mark, 'n.');
+
+  const sentence = session({ engine, requests });
+  sentence.release(body('People left.'));
+  const sentenceResult = await sentence.translate();
+  assert.deepEqual(requests.at(-1), {
+    kind: 'sentence',
+    texts: ['People left.'],
+    targetLanguage: 'zh-Hans',
+  });
+  assert.deepEqual(sentenceResult.overlay, { kind: 'translation', text: '人们很快离开。' });
+});

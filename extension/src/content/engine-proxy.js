@@ -8,5 +8,11 @@ export function createEngineProxy() {
       if (!reply.ok) throw new EngineError(reply.kind, reply.message);
       return reply.translations;
     },
+
+    async translateWord(text, targetLanguage) {
+      const reply = await chrome.runtime.sendMessage({ type: 'translate-word', text, targetLanguage });
+      if (!reply.ok) throw new EngineError(reply.kind, reply.message);
+      return reply.entry;
+    },
   };
 }

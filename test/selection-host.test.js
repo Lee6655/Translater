@@ -329,6 +329,7 @@ test('划线模块的 import 闭包都在 web_accessible_resources 里', () => {
     'src/core/selection-speech.js',
     'src/core/phonetic.js',
     'src/core/settings.js',
+    'src/core/word-card.js',
     'src/core/engine.js',
     'src/core/pause.js',
     'src/core/paywall.js',

@@ -1,6 +1,7 @@
 import { LANGUAGES } from '../src/core/languages.js';
 import { LATER_CAPABILITIES } from '../src/core/paywall.js';
 import { persistableSettings, providerForm, writeProviderForm } from '../src/core/settings.js';
+import { WORD_CARDS } from '../src/core/word-card.js';
 import { loadSettings, saveSettings } from '../src/storage.js';
 
 const CHECKBOXES = ['selectionTranslate'];
@@ -22,6 +23,9 @@ function renderStatic() {
   for (const language of LANGUAGES) {
     field('webTargetLanguage').append(new Option(language.label, language.code));
     field('inputTargetLanguage').append(new Option(language.label, language.code));
+  }
+  for (const card of WORD_CARDS) {
+    field('wordCard').append(new Option(card.label, card.id));
   }
   for (const capability of LATER_CAPABILITIES) {
     const item = document.createElement('li');
@@ -70,7 +74,7 @@ async function main() {
   for (const id of ['provider', 'apiKey', 'baseUrl', 'model']) {
     field(id).addEventListener('change', () => commitProvider());
   }
-  for (const id of ['webTargetLanguage', 'inputTargetLanguage']) {
+  for (const id of ['webTargetLanguage', 'inputTargetLanguage', 'wordCard']) {
     field(id).value = settings[id];
     field(id).addEventListener('change', async () => {
       await commitProvider();

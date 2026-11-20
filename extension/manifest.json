@@ -49,6 +49,7 @@
         "src/core/pause.js",
         "src/core/paywall.js",
         "src/core/settings.js",
+        "src/core/word-card.js",
         "src/core/engine.js",
         "src/core/languages.js"
       ],

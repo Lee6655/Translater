@@ -28,4 +28,7 @@ test('设置页有划线翻译开关且无单独划线语言项', () => {
   assert.match(html, /划线翻译/);
   assert.doesNotMatch(html, /划线翻译的目标语言|划线.*源语言/);
   assert.match(js, /CHECKBOXES\s*=\s*\[[^\]]*selectionTranslate/);
+  assert.match(html, /id="wordCard"/);
+  assert.match(html, /单词版式/);
+  assert.match(js, /wordCard/);
 });

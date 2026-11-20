@@ -57,7 +57,7 @@ export function selectionCardParts({ kind, source, phonetic = null, translation 
   };
 }
 
-const SELECTABLE_TEXT = new Set(['source', 'translation', 'failure', 'copy-note']);
+const SELECTABLE_TEXT = new Set(['source', 'translation', 'failure', 'copy-note', 'headword', 'meta', 'en']);
 
 // path 从指针下的节点向外，每项 { tag, classes }。
 // drag：标题栏拖动。select：正文可划选。inert：按钮或留白，按下不改页面选区。

@@ -379,7 +379,7 @@ function installBrowser() {
     runtime: {
       getURL: (path) => `ext://${path}`,
       sendMessage: (message) => new Promise((resolve) => {
-        if (message?.type === 'translate') translations.push(resolve);
+        if (message?.type === 'translate' || message?.type === 'translate-word') translations.push(resolve);
         else resolve({ ok: false, message: '未处理' });
       }),
     },
@@ -458,7 +458,7 @@ test('单词浮层一出现就有音标；句子没有；查不到不显示失�
   assert.ok(labels.includes('朗读原文'));
   assert.ok(labels.includes('复制原文'));
 
-  globalThis.chrome.translations.at(-1)({ ok: true, translations: ['短暂的'] });
+  globalThis.chrome.translations.at(-1)({ ok: true, entry: { concise: '短暂的', senses: [] } });
   const translated = await waitFor(() => {
     const shadow = document.querySelector('duizhao-selection-overlay')?.shadowRoot;
     return shadow?.querySelector('.translation')?.textContent === '短暂的' ? shadow : null;

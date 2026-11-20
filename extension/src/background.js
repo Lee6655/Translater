@@ -45,10 +45,21 @@ async function runTranslate({ texts, targetLanguage }) {
   }
 }
 
+async function runTranslateWord({ text, targetLanguage }) {
+  const { engine } = await engineWithSettings();
+  try {
+    return { ok: true, entry: await engine.translateWord(text, targetLanguage) };
+  } catch (error) {
+    if (error instanceof EngineError) return { ok: false, kind: error.kind, message: error.message };
+    throw error;
+  }
+}
+
 // 消息类型 → 处理函数，以及扩展内部出错时回给对方的一句话
 const MESSAGE_HANDLERS = new Map([
   ['test-connection', [runTestConnection, { ok: false, message: '测试连接时扩展内部出错，详情见后台日志。' }]],
   ['translate', [runTranslate, { ok: false, kind: 'internal', message: '翻译时扩展内部出错，详情见后台日志。' }]],
+  ['translate-word', [runTranslateWord, { ok: false, kind: 'internal', message: '翻译时扩展内部出错，详情见后台日志。' }]],
   ['phonetic', [runPhonetic, { ok: false, message: '查音标时扩展内部出错，详情见后台日志。' }]],
 ]);
 

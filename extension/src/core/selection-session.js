@@ -1,6 +1,7 @@
 import { EngineError } from './engine.js';
 import { PAUSED_NOTICE, isPausedAt } from './pause.js';
 import { isAllowed } from './paywall.js';
+import { isSingleWord } from './selection-notebook.js';
 
 const NUMBERS_ONLY = /^[\p{Nd}\s.,:/-]+$/u;
 const MAX_CHARS = 2000;
@@ -88,6 +89,12 @@ export function createSelectionSession({ engine, pageUrl, settings }) {
     overlay = { kind: 'loading', text: null };
 
     try {
+      if (isSingleWord(source)) {
+        const entry = await engine.translateWord(source, settings.webTargetLanguage);
+        if (myId !== requestId) return snapshot();
+        overlay = { kind: 'translation', text: entry.concise, entry };
+        return snapshot();
+      }
       const [translation] = await engine.translate([source], settings.webTargetLanguage);
       if (myId !== requestId) return snapshot();
       overlay = { kind: 'translation', text: translation };

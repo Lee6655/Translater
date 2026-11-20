@@ -1,3 +1,5 @@
+import { DEFAULT_WORD_CARD, wordCardId } from './word-card.js';
+
 const DEEPSEEK_HOST = 'api.deepseek.com';
 
 export const PROVIDERS = Object.freeze([
@@ -41,6 +43,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   inputTargetLanguage: 'en',
   tripleSpace: true,
   selectionTranslate: true,
+  wordCard: DEFAULT_WORD_CARD,
   pausedHosts: Object.freeze([]),
 });
 
@@ -93,7 +96,7 @@ export function normalizeSettings(stored = {}) {
   const customModel = known ? text(stored.customModel) : (provider === 'custom' ? legacy.model : '');
   const rest = { ...stored };
   for (const key of ['provider', 'apiKeys', 'customBaseUrl', 'customModel', 'baseUrl', 'apiKey', 'model']) delete rest[key];
-  return {
+  const settings = {
     ...DEFAULT_SETTINGS,
     ...rest,
     provider,
@@ -102,6 +105,8 @@ export function normalizeSettings(stored = {}) {
     customModel,
     ...resolveEndpoint(provider, apiKeys, customBaseUrl, customModel),
   };
+  settings.wordCard = wordCardId(settings.wordCard);
+  return settings;
 }
 
 // 切走之前，输入框里的密钥记在当前这家上。只有当前是自定义时，才把根地址和模型名记进自定义。
