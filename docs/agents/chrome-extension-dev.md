@@ -13,6 +13,19 @@ Chrome keeps the previous content-script world on already-open tabs. Reloading t
 
 New tabs opened after reload get the new scripts; that is not a substitute for refreshing tabs that were already open.
 
+## Stale service worker
+
+Reload can leave the background service worker on old code while refreshed tabs run new content scripts. Symptom: a message type the content script just started sending gets an `undefined` reply, so the overlay shows「扩展后台没有回应，请在扩展管理页重新加载扩展并刷新本页后再试。」while older message types still work. Confirm from the page console, with the context switched from `top` to「对照翻译」:
+
+```js
+for (const type of ['translate-word', 'no-such-type']) console.log(type, await chrome.runtime.sendMessage({ type }));
+```
+
+Both printing `undefined` means the running worker has no handler for the new type. Fix in this order:
+
+1. Quit Chrome fully (Cmd+Q), reopen, refresh the tab. Try this first; not yet confirmed to clear it.
+2. Remove the extension and load `extension/` again. Confirmed fix, but it wipes `chrome.storage.local`: 密钥、设置和收藏本. Last resort only.
+
 ## Manual check loop
 
 Load `extension/` via「加载已解压的扩展」, open `test/manual/article.html` (or any `http`/`https` page), then exercise the checklist on the open feature ticket under `.scratch/<feature>/issues/`. Ticket comments record known Chrome-only quirks (for example reload-then-refresh).
