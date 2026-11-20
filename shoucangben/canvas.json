@@ -1,0 +1,43 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-11-19T02:58:00Z"
+  },
+  "title": "收藏本",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 480,
+      "h": 440,
+      "title": "尚未收藏"
+    },
+    "Saved.dc.html": {
+      "x": 560,
+      "y": 0,
+      "w": 480,
+      "h": 440,
+      "title": "已经收藏"
+    },
+    "Notebook.dc.html": {
+      "x": 1120,
+      "y": 0,
+      "w": 1280,
+      "h": 720,
+      "title": "收藏本",
+      "expand": "fill"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Saved.dc.html",
+    "Notebook.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}

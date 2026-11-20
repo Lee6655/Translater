@@ -328,8 +328,6 @@
         padding: 8px 14px 14px;
       }
 
-      .card.with-copy .body { padding-bottom: 6px; }
-
       .translation {
         font-size: 15px;
         line-height: 1.7;
@@ -337,25 +335,16 @@
         overflow-wrap: anywhere;
       }
 
-      /* 原型假设，只动中文这一块。产品数值见 selection-overlay.css 第 105–116、202–211 行。
+      /* 原型假设。产品数值见 selection-overlay.css。
          字号 15px → 17px。行高 1.7 → 1.85。
-         英文到中文：正文上内边距仍是 8px，再加上外边距 6px，行框间距 14px（产品是 8px）。
-         中文到底栏：下外边距 10px，再加上带底栏时的下内边距 6px，行框间距 16px（产品是 6px）。
+         原文块到中文：正文上内边距 8px + 译文上外边距 6px = 14px。喇叭在原文块里，不占这 14px。
+         中文到复制图标：译文下外边距 16px。底栏蓝字已经去掉，复制图标接在译文下面。
          行高还会在字形上下各留半行距，所以眼睛看到的空白比行框间距再松一点。 */
       .translation {
         font-size: 17px;
         line-height: 1.85;
         margin-top: 6px;
-        margin-bottom: 10px;
-      }
-
-      .saved-mark {
-        margin-left: 0.6em;
-        color: var(--muted);
-        font-size: 13px;
-        font-weight: 400;
-        line-height: 1;
-        white-space: nowrap;
+        margin-bottom: 16px;
       }
 
       .skeleton {
@@ -432,26 +421,83 @@
         line-height: 1.5;
       }
 
-      .foot {
+      .bar-end {
         display: flex;
-        flex-wrap: wrap;
         align-items: center;
-        gap: 4px 8px;
-        padding: 0 8px 10px;
+        gap: 2px;
+        flex: none;
       }
 
-      .copy, .speak, .save {
+      .icon-row {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        user-select: none;
+      }
+
+      .source-tools {
+        margin: 2px 0 0;
+        padding-left: 10px;
+      }
+
+      .body .icon-row { margin-left: -4px; }
+
+      .icon-btn,
+      .star {
         all: unset;
-        padding: 2px 6px;
+        box-sizing: border-box;
+        display: grid;
+        place-items: center;
+        width: 22px;
+        height: 22px;
         border-radius: 6px;
-        color: var(--accent);
-        font-size: 13px;
-        font-weight: 600;
-        line-height: 1.5;
+        color: var(--muted);
         cursor: pointer;
       }
 
-      .copy:hover, .speak:hover, .save:hover { background: var(--hover); }
+      .star {
+        width: 24px;
+        height: 24px;
+        flex: none;
+      }
+
+      .icon-btn svg,
+      .star svg {
+        display: block;
+        width: 15px;
+        height: 15px;
+      }
+
+      button.icon-btn:hover,
+      button.star:hover {
+        background: var(--hover);
+        color: var(--fg);
+      }
+
+      .icon-btn:focus-visible,
+      button.star:focus-visible,
+      .close:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .star.is-saved {
+        color: var(--fg);
+        cursor: default;
+      }
+
+      .star.is-locked {
+        opacity: 0.38;
+        cursor: default;
+      }
+
+      .hit { display: inline-flex; }
+
+      .speak.is-muted {
+        opacity: 0.38;
+        cursor: default;
+        pointer-events: none;
+      }
 
       #walk-note { min-height: 1.6em; color: var(--quiet); }
       .footnote { margin: 8px 0 48px; color: var(--quiet); font-size: 14px; }
@@ -462,13 +508,13 @@
       <p class="banner">原型，可丢弃。不是扩展本身。不接翻译接口，不写入浏览器存储。刷新后收藏本清空。</p>
       <h1>收藏本：同一段只收一次</h1>
       <p class="question">
-        这个页面用来感受收藏本的规则。收藏的是点跟随点时的整段选区：只划一个单词就是这个单词，划了一段话就是整段。翻译成功后才能加入。同一段（去掉首尾空白，并区分大小写）不收第二次，也不覆盖收藏那一刻的译文。过几天再划到同一段，翻译照常进行，浮层里用当场译文，后面标「已在收藏本」。一个单词在英文后面带音标，句子不带。失败时不能加入，也不显示「已在收藏本」。
+        这个页面用来感受收藏本的规则。收藏的是点跟随点时的整段选区：只划一个单词就是这个单词，划了一段话就是整段。翻译成功后才能加入。同一段（去掉首尾空白，并区分大小写）不收第二次，也不覆盖收藏那一刻的译文。过几天再划到同一段，翻译照常进行，浮层里用当场译文，右上角用实心星表示已在收藏本。一个单词在英文后面带音标，句子不带。失败时不能加入，也不显示星标。
       </p>
       <div class="assumptions">
         <h2>假设，还没拍板</h2>
         <p>一个单词：去掉首尾空白之后，中间没有空白。空格、换行、制表符都算空白。带连字符的 well-known 算一个单词。标点不算空白，所以 Summarize. 也会算一个单词。比对用的是去掉首尾空白后的整段原文，区分大小写。浮层上显示的原文也是去掉首尾空白之后的，和现在的产品一样。</p>
         <p>音标按这一整段原文去一张写死的小字典里查，区分大小写，不接网络发音。Summarize 是 /sˈʌməraɪz/，ephemeral 是 /ɪˈfemərəl/，well-known 是 /ˌwelˈnoʊn/。字典里没有的单词显示「暂无音标」，所以 Ephemeral 不是 ephemeral，音标是「暂无音标」。句子没有音标。音标写在英文原文后面，不写在中文后面。正在翻译和失败时原文还在，音标也在。收藏时把当时的音标一起记下。</p>
-        <p>中文只改了译文这一块的字号、行高和上下间距，卡片的其余部分仍是现在的浮层。收藏本里的中文用同一套字号和行高。</p>
+        <p>中文字号和行高仍是这一版的假设。收藏、朗读、复制改成小图标，不再用底栏蓝字：空心星或实心星在标题栏右侧，紧挨关闭；喇叭在英文原文下面，不能朗读时变灰，悬停是「这段不是英文」；复制图标在中文译文下面，只在翻译成功时出现。收藏本里的中文用同一套字号和行高。</p>
         <table>
           <thead>
             <tr><th>中文译文</th><th>现在的产品</th><th>这个原型</th></tr>
@@ -476,8 +522,8 @@
           <tbody>
             <tr><td>字号</td><td>15px</td><td>17px</td></tr>
             <tr><td>行高</td><td>1.7</td><td>1.85</td></tr>
-            <tr><td>英文到中文（行框）</td><td>8px</td><td>14px（正文上内边距 8px + 译文上外边距 6px）</td></tr>
-            <tr><td>中文到底栏（行框）</td><td>6px</td><td>16px（译文下外边距 10px + 正文下内边距 6px）</td></tr>
+            <tr><td>原文块到中文（行框）</td><td>8px</td><td>14px（正文上内边距 8px + 译文上外边距 6px）。喇叭在原文块内。</td></tr>
+            <tr><td>中文到复制图标（行框）</td><td>6px（到底栏）</td><td>16px（译文下外边距 16px）。底栏蓝字已去掉。</td></tr>
           </tbody>
         </table>
       </div>
@@ -608,7 +654,7 @@
                   liveTranslation: null,
                   failureText: action.message || FAILURE_TEXT,
                 },
-                lastChange: "翻译失败。浮层里是失败说明，不能加入，也不显示已在收藏本。",
+                lastChange: "翻译失败。浮层里是失败说明，不能加入，也不显示星标。",
               });
             }
             case "add": {
@@ -639,7 +685,7 @@
               return accept(state, {
                 nextId: state.nextId + 1,
                 entries: [entry, ...state.entries],
-                lastChange: `已加入收藏本。记下的译文是「${entry.translation}」。浮层改为显示已在收藏本。`,
+                lastChange: `已加入收藏本。记下的译文是「${entry.translation}」。右上角改为实心星。`,
               });
             }
             case "delete": {
@@ -789,7 +835,7 @@
         {
           id: "word",
           title: "单词成功",
-          watch: "看英文后面的音标，以及中文和上下的间距。加入之后，加入按钮消失，译文后面出现「已在收藏本」。在浮层里再划一截，不会多出一条。",
+          watch: "看英文后面的音标，喇叭在英文下面，复制图标在中文下面。加入之后，空心星变成实心星。在浮层里再划一截，不会多出一条。",
           steps: [
             { label: "划选 Summarize，点跟随点", action: { type: "follow", source: "Summarize" } },
             { label: "翻译成功，当场译文是「总结」", action: { type: "succeed", translation: "总结" } },
@@ -814,7 +860,7 @@
         {
           id: "again",
           title: "再打开已收藏",
-          watch: "翻译会重新走一遍。浮层用当场的「概述」，带音标和「已在收藏本」，没有加入按钮。收藏本里仍是当初的「总结」。",
+          watch: "翻译会重新走一遍。浮层用当场的「概述」，带音标，右上角是实心星，不能再收。收藏本里仍是当初的「总结」。",
           steps: [
             { label: "划选 Summarize，点跟随点", action: { type: "follow", source: "Summarize" } },
             { label: "翻译成功，当场译文是「总结」", action: { type: "succeed", translation: "总结" } },
@@ -850,7 +896,7 @@
         {
           id: "fail",
           title: "失败",
-          watch: "即使这段已经在收藏本里，失败的浮层也只有失败说明，没有「已在收藏本」，也不能加入。收藏本里的旧译文不动。",
+          watch: "即使这段已经在收藏本里，失败的浮层也只有失败说明，没有星标，也不能加入。收藏本里的旧译文不动。",
           steps: [
             { label: "划选 Summarize，点跟随点", action: { type: "follow", source: "Summarize" } },
             { label: "翻译成功", action: { type: "succeed", translation: "总结" } },
@@ -990,20 +1036,116 @@
         render();
       }
 
+      // 与 extension/src/core/selection-speech.js 的 canSpeak 同一条规则。
+      function canSpeak(text) {
+        const rest = [...String(text ?? "")].filter((ch) => !/[\s\p{N}\p{P}\p{S}]/u.test(ch));
+        return rest.length > 0 && rest.every((ch) => /[A-Za-z]/.test(ch));
+      }
+
+      function icon(kind, filled) {
+        const star = "M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z";
+        const markup = {
+          star: filled
+            ? `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="${star}"/></svg>`
+            : `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="${star}"/></svg>`,
+          speak: '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M4 10h3.4L11.2 6.1v11.8L7.4 14H4v-4z"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M14.3 9.2a3.5 3.5 0 0 1 0 5.6"/></svg>',
+          copy: '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M7 15.4V6.6A1.6 1.6 0 0 1 8.6 5H16"/></svg>',
+        };
+        const holder = document.createElement("div");
+        holder.innerHTML = markup[kind];
+        return holder.firstElementChild;
+      }
+
+      function starControl(attempt) {
+        if (attempt.phase === "failure") return null;
+        if (attempt.phase === "loading") {
+          const node = el("span", {
+            class: "star is-locked",
+            role: "img",
+            "aria-label": "加入收藏本",
+            "aria-disabled": "true",
+            "data-star": "locked",
+          });
+          node.append(icon("star", false));
+          return node;
+        }
+        if (attempt.showSavedMark) {
+          const node = el("span", {
+            class: "star is-saved",
+            role: "img",
+            "aria-label": "已在收藏本",
+            "data-star": "saved",
+          });
+          node.append(icon("star", true));
+          return node;
+        }
+        const node = el("button", {
+          type: "button",
+          class: "star",
+          "aria-label": "加入收藏本",
+          "data-act": "add",
+          "data-star": "add",
+        });
+        node.append(icon("star", false));
+        return node;
+      }
+
+      function speakControl(text) {
+        const enabled = canSpeak(text);
+        const button = el("button", {
+          type: "button",
+          class: enabled ? "icon-btn speak" : "icon-btn speak is-muted",
+          "aria-label": "朗读",
+          "data-speak": enabled ? "on" : "off",
+        });
+        button.append(icon("speak"));
+        if (enabled) {
+          button.setAttribute("data-act", "speak");
+          return button;
+        }
+        button.setAttribute("aria-disabled", "true");
+        button.tabIndex = -1;
+        const hit = el("span", { class: "hit", title: "这段不是英文" });
+        hit.append(button);
+        return hit;
+      }
+
+      function copyControl(view) {
+        const copied = Boolean(view.copyAck);
+        const button = el("button", {
+          type: "button",
+          class: "icon-btn copy",
+          "aria-label": copied ? "已复制" : "复制译文",
+          title: copied ? "已复制" : "复制译文",
+          "data-act": "copy",
+          "data-copy": copied ? "done" : "ready",
+        });
+        button.append(icon("copy"));
+        return el("div", { class: "icon-row" }, [button]);
+      }
+
       function renderCard(view) {
         const attempt = view.attempt;
-        const card = el("div", { class: "card with-copy", id: "overlay" });
+        const card = el("div", { class: "card", id: "overlay" });
         const bar = el("div", { class: "bar" });
         const brand = el("span", { class: "brand" });
         brand.append(el("span", { class: "logo" }), document.createTextNode("对照翻译"));
-        bar.append(
-          brand,
-          el("span", { class: "direction", text: "自动检测 → 简体中文" }),
-          el("button", { type: "button", class: "close", "aria-label": "关闭", "data-act": "dismiss", text: "×" }),
-        );
+        const end = el("span", { class: "bar-end" });
+        const star = starControl(attempt);
+        if (star) end.append(star);
+        end.append(el("button", {
+          type: "button",
+          class: "close",
+          "aria-label": "关闭",
+          "data-act": "dismiss",
+          text: "×",
+        }));
+        bar.append(brand, el("span", { class: "direction", text: "自动检测 → 简体中文" }), end);
         const source = el("p", { class: "source" });
         source.append(el("span", { class: "source-text", text: attempt.key }));
         if (attempt.phonetic) source.append(el("span", { class: "phonetic", text: attempt.phonetic }));
+        const sourceBlock = el("div", { class: "source-block" });
+        sourceBlock.append(source, el("div", { class: "icon-row source-tools" }, [speakControl(attempt.key)]));
         const body = el("div", { class: "body", role: "status" });
         if (attempt.phase === "loading") {
           body.setAttribute("aria-busy", "true");
@@ -1018,21 +1160,10 @@
         } else {
           const translation = el("div", { class: "translation" });
           translation.append(el("span", { class: "translation-text", text: attempt.liveTranslation }));
-          if (attempt.showSavedMark) translation.append(el("span", { class: "saved-mark", text: "已在收藏本" }));
           body.append(translation);
+          if (attempt.showCopy) body.append(copyControl(view));
         }
-        const foot = el("div", { class: "foot" });
-        foot.append(el("button", { type: "button", class: "speak", "data-act": "speak", text: "朗读" }));
-        if (attempt.showCopy) {
-          foot.append(el("button", {
-            type: "button",
-            class: "copy",
-            "data-act": "copy",
-            text: view.copyAck ? "已复制" : "复制译文",
-          }));
-        }
-        if (attempt.showAdd) foot.append(el("button", { type: "button", class: "save", "data-act": "add", text: "加入收藏本" }));
-        card.append(bar, source, body, foot);
+        card.append(bar, sourceBlock, body);
         return card;
       }
 
@@ -1128,6 +1259,14 @@
           .join("\n");
       }
 
+      function starText(attempt) {
+        if (!attempt || attempt.phase === "failure") return "没有";
+        if (attempt.phase === "loading") return "空心，不可点";
+        if (attempt.showSavedMark) return "实心，不能再收";
+        if (attempt.showAdd) return "空心，点一下加入";
+        return "没有";
+      }
+
       function renderFields(view) {
         const fields = document.getElementById("fields");
         const attempt = view.attempt;
@@ -1144,8 +1283,9 @@
           ["失败说明", attempt?.failureText ?? "没有"],
           ["收藏本里有这段", attempt ? (attempt.inBook ? "是" : "否") : "没有"],
           ["收藏时的译文", attempt?.savedTranslation ?? "没有"],
-          ["浮层显示已在收藏本", attempt ? (attempt.showSavedMark ? "是" : "否") : "否"],
-          ["浮层有加入收藏本", attempt ? (attempt.showAdd ? "是" : "否") : "否"],
+          ["浮层星标", starText(attempt)],
+          ["浮层朗读", attempt ? (canSpeak(attempt.key) ? "喇叭可点" : "喇叭变灰") : "没有"],
+          ["浮层复制", !attempt ? "没有" : attempt.showCopy ? (view.copyAck ? "已复制" : "复制图标") : "没有"],
           ["收藏本条数", String(view.entries.length)],
           ["收藏本（最新在上）", bookSummary(view.entries)],
         ];

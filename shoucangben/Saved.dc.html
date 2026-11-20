@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<title>已经收藏</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body { margin: 0; }
+a { color: #1d4ed8; }
+a:hover { color: #1e3a8a; }
+</style>
+</helmet>
+<div style="width: 480px; height: 440px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: #2b2e33; font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif; color: #1f2329">
+  <div style="width: 400px; box-sizing: border-box; display: flex; flex-direction: column; background: #ffffff; border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.08)">
+    <div style="display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-bottom: 1px solid rgba(0, 0, 0, 0.08)">
+      <div style="width: 10px; height: 10px; border-radius: 50%; background: #3b82f6" aria-hidden="true"></div>
+      <div style="font-size: 13px; font-weight: 600; color: #1f2329">对照翻译</div>
+      <div style="margin-right: auto; padding: 2px 8px; border-radius: 999px; background: #f2f3f5; color: #5c6370; font-size: 12px; line-height: 1.5">自动检测 → 简体中文</div>
+      <button type="button" aria-label="关闭" style="display: grid; place-items: center; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #5c6370">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M4 4 L12 12 M12 4 L4 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+        </svg>
+      </button>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 14px; padding: 18px 16px 6px">
+      <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px">
+        <span style="font-size: 15px; font-weight: 500; line-height: 1.5; color: #5c6370">Summarize</span>
+        <span style="font-size: 13px; font-weight: 400; line-height: 1.5; color: #5c6370">/ˈsʌməraɪz/</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+        <p style="margin: 0; font-size: 18px; font-weight: 600; line-height: 1.8; color: #1f2329">总结</p>
+        <span style="font-size: 12px; line-height: 1.4; color: #3d4450; background: #f2f3f5; border-radius: 999px; padding: 4px 8px">已在收藏本</span>
+      </div>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 8px 10px">
+      <button type="button" style="min-height: 44px; margin: 0; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: #1d4ed8; font-size: 14px; font-weight: 600; line-height: 1.5">朗读</button>
+      <button type="button" style="min-height: 44px; margin: 0; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: #1d4ed8; font-size: 14px; font-weight: 600; line-height: 1.5">复制译文</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":480,"height":440}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
