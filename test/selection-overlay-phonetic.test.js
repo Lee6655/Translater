@@ -209,6 +209,16 @@ class Element extends Node {
     for (const node of prepared) node.parentNode = parent;
   }
 
+  before(...nodes) {
+    const parent = this.parentNode;
+    if (!parent) throw new Error('没有父节点');
+    const index = parent.childNodes.indexOf(this);
+    const prepared = nodes.map((node) => (typeof node === 'string' ? new TextNode(node) : node));
+    for (const node of prepared) node.remove();
+    parent.childNodes.splice(index, 0, ...prepared);
+    for (const node of prepared) node.parentNode = parent;
+  }
+
   get isConnected() {
     let current = this;
     const seen = new Set();
@@ -334,6 +344,17 @@ const document = {
   },
 };
 
+const stored = {};
+const storageListeners = [];
+
+function pickStored(keys) {
+  const picked = {};
+  for (const key of Object.keys(keys)) {
+    if (Object.prototype.hasOwnProperty.call(stored, key)) picked[key] = stored[key];
+  }
+  return picked;
+}
+
 let selectionText = '';
 const paragraph = new Element('p');
 const textNode = new TextNode('');
@@ -387,12 +408,23 @@ function installBrowser() {
     storage: {
       local: {
         async get(keys) {
-          if (keys && typeof keys === 'object') return { ...keys };
-          return {};
+          if (typeof keys === 'string') return { [keys]: stored[keys] };
+          if (keys && typeof keys === 'object') return { ...keys, ...pickStored(keys) };
+          return { ...stored };
         },
-        async set() {},
+        async set(values) {
+          Object.assign(stored, values);
+          const changes = Object.fromEntries(
+            Object.entries(values).map(([key, value]) => [key, { newValue: value }]),
+          );
+          for (const listener of storageListeners) listener(changes, 'local');
+        },
       },
-      onChanged: { addListener() {} },
+      onChanged: {
+        addListener(listener) {
+          storageListeners.push(listener);
+        },
+      },
     },
   };
   globalThis.fetch = async (url) => {
@@ -486,4 +518,57 @@ test('单词浮层一出现就有音标；句子没有；查不到不显示失�
   assert.equal(missing.textContent.includes('查询失败'), false);
   assert.equal(missing.textContent.includes('音标词典没有载入'), false);
   assert.equal(missing.textContent.includes('暂无音标'), false);
+
+  const bank = await openOverlay('bank');
+  assert.equal(bank.querySelector('.layout-dot'), null);
+
+  globalThis.chrome.translations.at(-1)({
+    ok: true,
+    entry: {
+      concise: '河岸',
+      senses: [
+        { pos: 'n', mark: 'n.', zh: ['银行', '河岸'], en: ['a business that keeps money', 'the land along a river'] },
+      ],
+    },
+  });
+  const concise = await waitFor(() => {
+    const shadow = document.querySelector('duizhao-selection-overlay')?.shadowRoot;
+    const dot = shadow?.querySelector('.layout-dot');
+    return dot?.getAttribute('aria-label') === '单词版式：字典' ? shadow : null;
+  }, '单词译完后没有当前版式点');
+  assert.equal(concise.querySelector('.layout-dot').getAttribute('data-card'), 'concise');
+  assert.equal(concise.querySelector('.layout-dot').getAttribute('aria-expanded'), 'false');
+  assert.equal(concise.querySelector('.layout-menu'), null);
+  assert.equal(concise.querySelector('.lex-kicker')?.textContent, '词典');
+
+  concise.querySelector('.layout-dot').dispatch('click', { target: concise.querySelector('.layout-dot') });
+  const menu = concise.querySelector('.layout-menu');
+  assert.ok(menu, `点版式点没有打开菜单\n${dump(concise)}`);
+  assert.deepEqual(
+    menu.querySelectorAll('button').map((button) => button.textContent),
+    ['简洁', '字典', '中英'],
+  );
+
+  menu.querySelector('button').dispatch('click', { target: menu.querySelector('button') });
+  const gloss = await waitFor(() => {
+    const shadow = document.querySelector('duizhao-selection-overlay')?.shadowRoot;
+    return shadow?.querySelector('.layout-dot')?.getAttribute('data-card') === 'gloss' ? shadow : null;
+  }, '选了简洁后浮层没有换排法');
+  assert.equal(gloss.querySelector('.layout-menu'), null);
+  assert.equal(gloss.querySelector('.lex-kicker'), null);
+  assert.match(gloss.querySelector('.sense')?.textContent ?? '', /银行/);
+  assert.equal(stored.wordCard, 'gloss');
+
+  document.dispatch('mousedown', { target: paragraph });
+  await flush();
+  assert.equal(document.querySelector('duizhao-selection-overlay'), null);
+
+  const sentenceLoading = await openOverlay('People moved quickly along the bank and were gone.');
+  globalThis.chrome.translations.at(-1)({ ok: true, translations: ['人们沿着河岸迅速离开，然后就不见了。'] });
+  const sentenceReady = await waitFor(() => {
+    const shadow = document.querySelector('duizhao-selection-overlay')?.shadowRoot;
+    return shadow?.querySelector('.translation')?.textContent === '人们沿着河岸迅速离开，然后就不见了。' ? shadow : null;
+  }, '句子译文没有出现');
+  assert.equal(sentenceLoading.querySelector('.layout-dot'), null);
+  assert.equal(sentenceReady.querySelector('.layout-dot'), null);
 });

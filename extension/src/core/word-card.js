@@ -1,7 +1,7 @@
 export const WORD_CARDS = Object.freeze([
-  Object.freeze({ id: 'gloss', label: '义项即译文' }),
-  Object.freeze({ id: 'concise', label: '大字译文，词典在下' }),
-  Object.freeze({ id: 'columns', label: '中英对照' }),
+  Object.freeze({ id: 'gloss', label: '简洁' }),
+  Object.freeze({ id: 'concise', label: '字典' }),
+  Object.freeze({ id: 'columns', label: '中英' }),
 ]);
 
 export const DEFAULT_WORD_CARD = 'concise';

@@ -5,7 +5,7 @@ import { commitPassage, createNotebookStore, isSingleWord } from '../core/select
 import { SPEAK_SOURCE_LABEL, SPEAK_TRANSLATION_LABEL, STOP_LABEL, nextSpeech, speakBlock, speechLangFor, stopSpeaking, voicesReady } from '../core/selection-speech.js';
 import { createSelectionSession } from '../core/selection-session.js';
 import { DEFAULT_SETTINGS } from '../core/settings.js';
-import { wordCardView, wordTranslationText } from '../core/word-card.js';
+import { WORD_CARDS, wordCardId, wordCardView, wordTranslationText } from '../core/word-card.js';
 import { createEngineProxy } from './engine-proxy.js';
 
 const SETTINGS_DEFAULTS = {
@@ -49,6 +49,8 @@ let overlayTranslation = '';
 const notebook = createNotebookStore(chrome.storage.local);
 let overlayMark = { phonetic: null, saved: false };
 let overlayActivePos = null;
+// 这张浮层用的单词版式。点色点会改它；设置页改的是下一次，不改这一张。
+let overlayCard = null;
 let overlayPhoneticError = null;
 let phoneticTask = Promise.resolve(null);
 let dictionaryTask = null;
@@ -59,7 +61,16 @@ function createSession() {
 }
 
 async function refreshSettings() {
-  settings = await chrome.storage.local.get(SETTINGS_DEFAULTS);
+  const stored = await chrome.storage.local.get(SETTINGS_DEFAULTS);
+  // 浮层还开着时只改记住的设置。换成新会话会把这张卡片从会话里拆掉，点外面和 Esc 都关不掉。
+  if (session.snapshot().overlay) {
+    settings.selectionTranslate = stored.selectionTranslate;
+    settings.webTargetLanguage = stored.webTargetLanguage;
+    settings.pausedHosts = stored.pausedHosts;
+    settings.wordCard = wordCardId(stored.wordCard);
+    return;
+  }
+  settings = stored;
   session = createSession();
 }
 
@@ -416,6 +427,7 @@ async function translateFromDot(event) {
   event.stopPropagation();
   const source = overlaySource;
   overlayActivePos = null;
+  overlayCard = settings.wordCard;
   overlayMark = { phonetic: null, saved: false };
   overlayPhoneticError = null;
   const pending = session.translate();
@@ -482,6 +494,70 @@ function paint(view) {
   }
 }
 
+function closeLayoutMenu(card) {
+  card.querySelector('.layout-menu')?.remove();
+  card.querySelector('.layout-dot')?.setAttribute('aria-expanded', 'false');
+}
+
+function applyWordCard(id, sourceButton) {
+  const next = wordCardId(id);
+  if (next === wordCardId(overlayCard ?? settings.wordCard)) {
+    closeLayoutMenu(sourceButton.closest('.card'));
+    return;
+  }
+  overlayCard = next;
+  settings.wordCard = next;
+  paint(session.snapshot());
+  return chrome.storage.local.set({ wordCard: next });
+}
+
+function toggleLayoutMenu(button) {
+  const card = button.closest('.card');
+  if (card.querySelector('.layout-menu')) {
+    closeLayoutMenu(card);
+    return;
+  }
+  const menu = document.createElement('div');
+  menu.className = 'layout-menu';
+  for (const item of WORD_CARDS) {
+    const choice = document.createElement('button');
+    choice.type = 'button';
+    choice.setAttribute('data-card', item.id);
+    choice.setAttribute('aria-pressed', item.id === button.getAttribute('data-card') ? 'true' : 'false');
+    const swatch = document.createElement('span');
+    swatch.className = 'swatch';
+    choice.append(swatch, item.label);
+    choice.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      applyWordCard(item.id, choice);
+    });
+    menu.append(choice);
+  }
+  card.append(menu);
+  button.setAttribute('aria-expanded', 'true');
+}
+
+function layoutDot(cardId) {
+  const current = WORD_CARDS.find((item) => item.id === cardId) ?? WORD_CARDS.find((item) => item.id === 'concise');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'layout-dot';
+  button.setAttribute('data-card', current.id);
+  button.setAttribute('aria-expanded', 'false');
+  button.setAttribute('aria-label', `单词版式：${current.label}`);
+  button.title = current.label;
+  const swatch = document.createElement('span');
+  swatch.className = 'swatch';
+  button.append(swatch);
+  button.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    toggleLayoutMenu(button);
+  });
+  return button;
+}
+
 function overlayElement(overlay, source) {
   const { kind, text } = overlay;
   const host = document.createElement(OVERLAY_TAG);
@@ -510,7 +586,7 @@ function overlayElement(overlay, source) {
     </div>`;
   const wordView = kind === 'translation' && isSingleWord(source)
     ? wordCardView({
-      card: settings.wordCard,
+      card: overlayCard ?? settings.wordCard,
       entry: overlay.entry ?? { concise: text ?? '', senses: [] },
       activePos: overlayActivePos,
     })
@@ -527,6 +603,7 @@ function overlayElement(overlay, source) {
   }
   root.querySelector('.direction').textContent = `自动检测 → ${languageByCode(settings.webTargetLanguage).label}`;
   const star = root.querySelector('.star');
+  if (wordView) star.before(layoutDot(wordView.card));
   const mode = selectionStar({ kind, saved: overlayMark.saved });
   renderStar(star, mode);
   if (mode === 'add') {
@@ -564,6 +641,8 @@ function overlayElement(overlay, source) {
   // 只有正文划选放行鼠标默认行为。标题栏、按钮和留白仍按下不改页面选区，避免被当成改划关掉浮层。
   card.addEventListener('mousedown', (event) => {
     overlayPointer = true;
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    if (!target?.closest('.layout-dot, .layout-menu')) closeLayoutMenu(card);
     if (overlayPointerIntent(elementPath(event)) === 'select') return;
     event.preventDefault();
   });

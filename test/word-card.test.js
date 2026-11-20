@@ -20,7 +20,7 @@ const bank = {
   ],
 };
 
-test('没选过或写了不认识的版式时，用大字译文、词典在下', () => {
+test('没选过或写了不认识的版式时，用字典', () => {
   assert.equal(wordCardId(undefined), 'concise');
   assert.equal(wordCardId('nope'), 'concise');
   assert.equal(normalizeSettings({}).wordCard, 'concise');
