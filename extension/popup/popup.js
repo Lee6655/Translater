@@ -53,6 +53,11 @@ setUpPause().catch((error) => {
   throw error;
 });
 
+document.getElementById('notebook').addEventListener('click', async () => {
+  await chrome.tabs.create({ url: chrome.runtime.getURL('notebook/notebook.html') });
+  window.close();
+});
+
 document.getElementById('settings').addEventListener('click', async () => {
   await chrome.runtime.openOptionsPage();
   window.close();

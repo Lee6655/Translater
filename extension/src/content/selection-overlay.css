@@ -9,6 +9,8 @@
   --skeleton: #eceef1;
   --skeleton-shine: #f7f8fa;
   --accent: #3b82f6;
+  --source: #5c6370;
+  --saved: #3d4450;
   --danger: #d93025;
   --danger-bg: #fdecea;
   display: block;
@@ -35,6 +37,8 @@
     --skeleton: #33363b;
     --skeleton-shine: #3d4046;
     --accent: #60a5fa;
+    --source: var(--muted);
+    --saved: var(--fg);
     --danger: #f28b82;
     --danger-bg: rgb(242 139 130 / 12%);
     box-shadow: 0 8px 28px rgb(0 0 0 / 50%);
@@ -61,6 +65,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--fg);
 }
@@ -80,26 +85,58 @@
   white-space: nowrap;
 }
 
+.star,
 .close {
   all: unset;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
   color: var(--muted);
-  font-size: 18px;
-  line-height: 1;
   cursor: pointer;
 }
 
+.star[hidden] {
+  display: none;
+}
+
+.star.is-saved {
+  color: var(--fg);
+  cursor: default;
+}
+
+.star.is-locked {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.star:hover,
 .close:hover {
   background: var(--hover);
   color: var(--fg);
 }
 
+.star.is-saved:hover,
+.star.is-locked:hover {
+  background: transparent;
+}
+
+.star.is-saved:hover {
+  color: var(--fg);
+}
+
+.star:focus-visible,
 .close:focus-visible {
   outline: 2px solid var(--accent);
+}
+
+.phonetic-error {
+  margin: 8px 14px 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .body {
@@ -109,10 +146,26 @@
 }
 
 .translation {
-  font-size: 15px;
-  line-height: 1.7;
+  margin-top: 6px;
+  margin-bottom: 10px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.85;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.saved {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 10px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--saved);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
 }
 
 .skeleton {
@@ -184,11 +237,21 @@
 }
 
 .source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 2px;
   margin: 0;
   padding: 12px 14px 0;
-  color: var(--muted);
+  color: var(--source);
   font-size: 13px;
+  font-weight: 500;
   line-height: 1.5;
+}
+
+.source-text {
+  max-width: 100%;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -197,6 +260,12 @@
   line-clamp: 3;
   max-height: calc(1.5em * 3);
   overflow: hidden;
+}
+
+.phonetic {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
 }
 
 .card.with-copy .body {
@@ -212,23 +281,36 @@
 }
 
 .copy,
+.add,
 .speak {
   all: unset;
-  padding: 2px 6px;
-  border-radius: 6px;
-  color: var(--accent);
-  font-size: 13px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: #1d4ed8;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
   cursor: pointer;
 }
 
+@media (prefers-color-scheme: dark) {
+  .copy,
+  .add,
+  .speak {
+    color: var(--accent);
+  }
+}
+
 .copy:hover,
+.add:hover,
 .speak:hover {
   background: var(--hover);
 }
 
 .copy:focus-visible,
+.add:focus-visible,
 .speak:focus-visible {
   outline: 2px solid var(--accent);
 }
@@ -253,4 +335,66 @@
   font-size: 12px;
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+.icon-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 2px 14px 0;
+  user-select: none;
+}
+
+.icon-row[hidden] {
+  display: none;
+}
+
+.translation-tools {
+  padding-bottom: 10px;
+}
+
+.icon-row .speak,
+.icon-row .copy {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.icon-row .speak svg,
+.icon-row .copy svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.icon-row .speak:hover,
+.icon-row .copy:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.icon-row .speak:focus-visible,
+.icon-row .copy:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.icon-row .speak.is-locked,
+.icon-row .copy.is-locked,
+.icon-row .speak.is-locked:hover,
+.icon-row .copy.is-locked:hover {
+  opacity: 0.38;
+  background: transparent;
+  color: var(--fg);
+  cursor: default;
+  pointer-events: none;
 }

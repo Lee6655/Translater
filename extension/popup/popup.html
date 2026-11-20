@@ -3,56 +3,31 @@
   <head>
     <meta charset="utf-8" />
     <title>对照翻译</title>
-    <style>
-      body {
-        min-width: 10rem;
-        margin: 0;
-        padding: 0.5rem;
-        font: 14px/1.5 system-ui, sans-serif;
-      }
-      button {
-        display: block;
-        width: 100%;
-        margin: 0.25rem 0;
-        padding: 0.4rem;
-        font: inherit;
-      }
-      hr {
-        margin: 0.5rem 0 0.25rem;
-        border: 0;
-        border-top: 1px solid #ccc;
-      }
-      button.settings {
-        border: 0;
-        background: none;
-        color: #1a5fb4;
-        text-align: left;
-        cursor: pointer;
-      }
-      button.settings:hover {
-        text-decoration: underline;
-      }
-      fieldset {
-        margin: 0.5rem 0;
-        padding: 0.25rem 0.5rem 0.4rem;
-      }
-      fieldset label {
-        display: block;
-      }
-    </style>
+    <link rel="stylesheet" href="popup.css" />
     <script type="module" src="popup.js"></script>
   </head>
   <body>
+    <header class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span>对照翻译</span>
+    </header>
     <button type="button" data-action="translate">翻译</button>
-    <button type="button" data-action="restore">恢复</button>
-    <fieldset>
-      <legend>显示方式</legend>
-      <label><input type="radio" name="displayMode" value="bilingual" /> 双语</label>
-      <label><input type="radio" name="displayMode" value="translation-only" /> 只显示译文</label>
-    </fieldset>
+    <div class="menu">
+      <button type="button" data-action="restore">恢复</button>
+      <button type="button" id="notebook">收藏本</button>
+    </div>
+    <div class="segment" role="radiogroup" aria-label="显示方式">
+      <label>
+        <input type="radio" name="displayMode" value="bilingual" checked />
+        <span>双语</span>
+      </label>
+      <label>
+        <input type="radio" name="displayMode" value="translation-only" />
+        <span>只显示译文</span>
+      </label>
+    </div>
     <button type="button" id="pause" disabled>暂停当前网站</button>
     <output id="status" role="status"></output>
-    <hr />
-    <button type="button" id="settings" class="settings">⚙ 设置</button>
+    <button type="button" id="settings" class="settings">设置</button>
   </body>
 </html>

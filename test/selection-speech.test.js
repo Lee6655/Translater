@@ -3,10 +3,17 @@ import assert from 'node:assert/strict';
 
 import {
   canSpeak,
+  nextSpeech,
   pickLocalEnglishVoice,
   pickRemoteGoogleOrLocalEnglishVoice,
+  speakBlock,
   speakButton,
+  speechLangFor,
+  stopSpeaking,
+  voicesReady,
   SPEAK_LABEL,
+  SPEAK_SOURCE_LABEL,
+  SPEAK_TRANSLATION_LABEL,
   STOP_LABEL,
   NOT_ENGLISH_TITLE,
   UNSPOKEN,
@@ -132,4 +139,202 @@ test('能朗读时按钮是朗读或停止，不能朗读时变灰', () => {
     enabled: false,
     title: '这段不是英文',
   });
+});
+
+test('朗读把这一块的文本和语言交给 speechSynthesis，再点一次停止', () => {
+  assert.equal(SPEAK_SOURCE_LABEL, '朗读原文');
+  assert.equal(SPEAK_TRANSLATION_LABEL, '朗读译文');
+  assert.equal(speechLangFor('source'), 'en-US');
+  assert.equal(speechLangFor('translation'), 'zh-CN');
+  assert.equal(nextSpeech(null, 'source'), 'source');
+  assert.equal(nextSpeech('source', 'source'), null);
+  assert.equal(nextSpeech('source', 'translation'), 'translation');
+
+  const spoken = [];
+  const order = [];
+  class FakeUtterance {
+    constructor(text) {
+      this.text = text;
+      this.lang = '';
+    }
+  }
+  const synth = {
+    cancel() {
+      order.push('cancel');
+    },
+    speak(utter) {
+      order.push('speak');
+      spoken.push({ text: utter.text, lang: utter.lang });
+    },
+  };
+  const source = speakBlock({
+    synth,
+    Utterance: FakeUtterance,
+    text: 'Deep Seek',
+    lang: speechLangFor('source'),
+  });
+  const translation = speakBlock({
+    synth,
+    Utterance: FakeUtterance,
+    text: '深度求索',
+    lang: speechLangFor('translation'),
+  });
+  assert.equal(source.ok, true);
+  assert.equal(translation.ok, true);
+  assert.deepEqual(spoken, [
+    { text: 'Deep Seek', lang: 'en-US' },
+    { text: '深度求索', lang: 'zh-CN' },
+  ]);
+  assert.deepEqual(order, ['cancel', 'speak', 'cancel', 'speak']);
+
+  assert.equal(speakBlock({ synth: undefined, Utterance: FakeUtterance, text: 'Deep Seek', lang: 'en-US' }).ok, false);
+  assert.equal(speakBlock({
+    synth: { cancel() { throw new Error('不能停'); }, speak() {} },
+    Utterance: FakeUtterance,
+    text: 'Deep Seek',
+    lang: 'en-US',
+  }).ok, false);
+  assert.equal(speakBlock({
+    synth,
+    Utterance: class {
+      constructor() {
+        throw new Error('没有朗读');
+      }
+    },
+    text: 'Deep Seek',
+    lang: 'en-US',
+  }).ok, false);
+  assert.doesNotThrow(() => stopSpeaking(undefined));
+  assert.doesNotThrow(() => stopSpeaking({ cancel() { throw new Error('不能停'); } }));
+
+  let utter;
+  const quiet = speakBlock({
+    synth: {
+      cancel() {},
+      speak(value) {
+        utter = value;
+      },
+    },
+    Utterance: FakeUtterance,
+    text: 'Deep Seek',
+    lang: 'en-US',
+    onend() {
+      throw new Error('结束回调');
+    },
+    onerror() {
+      throw new Error('失败回调');
+    },
+  });
+  assert.equal(quiet.ok, true);
+  assert.doesNotThrow(() => utter.onend());
+  assert.doesNotThrow(() => utter.onerror());
+});
+
+test('英文朗读必须用挑中的语音，不能只设 lang 交给系统默认', () => {
+  const albert = { name: 'Albert', lang: 'en-US', localService: true, default: true };
+  const googleUs = { name: 'Google US English', lang: 'en-US', localService: false, default: false };
+  const googleUsUnderscore = { name: 'Google US English', lang: 'en_US', localService: false, default: false };
+  const samantha = { name: 'Samantha', lang: 'en-US', localService: true, default: false };
+  const spoken = [];
+  class FakeUtterance {
+    constructor(text) {
+      this.text = text;
+    }
+  }
+  const synth = {
+    cancel() {},
+    speak(utter) {
+      spoken.push(utter);
+    },
+  };
+  const english = speakBlock({
+    synth,
+    Utterance: FakeUtterance,
+    text: 'Deep Seek',
+    lang: speechLangFor('source'),
+    voices: [albert, googleUs],
+  });
+  assert.equal(english.ok, true);
+  assert.equal(spoken[0].voice, googleUs);
+  assert.equal(spoken[0].lang, googleUs.lang);
+  assert.notEqual(spoken[0].voice, albert);
+
+  spoken.length = 0;
+  const underscore = speakBlock({
+    synth,
+    Utterance: FakeUtterance,
+    text: 'Deep Seek',
+    lang: 'en-US',
+    voices: [albert, googleUsUnderscore],
+  });
+  assert.equal(underscore.ok, true);
+  assert.equal(spoken[0].voice, googleUsUnderscore);
+  assert.equal(spoken[0].lang, 'en_US');
+
+  spoken.length = 0;
+  const local = speakBlock({
+    synth,
+    Utterance: FakeUtterance,
+    text: 'Deep Seek',
+    lang: 'en-US',
+    voices: [albert, samantha],
+  });
+  assert.equal(local.ok, true);
+  assert.equal(spoken[0].voice, samantha);
+
+  let speaks = 0;
+  assert.equal(speakBlock({
+    synth: {
+      cancel() {},
+      speak() {
+        speaks += 1;
+      },
+    },
+    Utterance: FakeUtterance,
+    text: 'Deep Seek',
+    lang: 'en-US',
+    voices: [],
+  }).ok, false);
+  assert.equal(speaks, 0);
+
+  spoken.length = 0;
+  const chinese = speakBlock({
+    synth,
+    Utterance: FakeUtterance,
+    text: '深度求索',
+    lang: speechLangFor('translation'),
+    voices: [albert, googleUs],
+  });
+  assert.equal(chinese.ok, true);
+  assert.equal(spoken[0].text, '深度求索');
+  assert.equal(spoken[0].lang, 'zh-CN');
+  assert.equal(spoken[0].voice, undefined);
+});
+
+test('语音名单空着就等 voiceschanged，已经有名单就直接用', async () => {
+  const ready = [{ name: 'Google US English', lang: 'en-US', localService: false, default: false }];
+  assert.deepEqual(await voicesReady({ getVoices: () => ready }), ready);
+  assert.deepEqual(await voicesReady(undefined), []);
+
+  let list = [];
+  let listener = null;
+  const pending = voicesReady({
+    getVoices: () => list,
+    addEventListener(_type, fn) {
+      listener = fn;
+    },
+    removeEventListener() {
+      listener = null;
+    },
+  }, 1000);
+  list = ready;
+  listener();
+  assert.deepEqual(await pending, ready);
+  assert.equal(listener, null);
+
+  assert.deepEqual(await voicesReady({
+    getVoices: () => [],
+    addEventListener() {},
+    removeEventListener() {},
+  }, 0), []);
 });

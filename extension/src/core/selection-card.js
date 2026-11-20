@@ -1,5 +1,8 @@
 export const COPY_LABEL = '复制译文';
+export const COPY_SOURCE_LABEL = '复制原文';
 export const COPIED_LABEL = '已复制';
+export const ADD_LABEL = '加入收藏本';
+export const SAVED_LABEL = '已在收藏本';
 // 与 content/selection.js place() 四边留白相同。
 export const VIEWPORT_MARGIN = 8;
 
@@ -16,10 +19,41 @@ function clampAxis(value, size, viewportSize, margin) {
   return Math.min(Math.max(value, margin), viewportSize - size - margin);
 }
 
-export function selectionCardParts({ kind, source }) {
+export function notePhonetic(mark, phonetic, samePassage) {
+  if (!samePassage) return mark;
+  return { ...mark, phonetic: phonetic ?? null };
+}
+
+// hidden：失败，不放星。locked：还在翻译，看得见但不能加入。add：空心星。saved：实心星。
+export function selectionStar({ kind, saved }) {
+  if (kind === 'failure') return 'hidden';
+  if (kind !== 'translation') return 'locked';
+  return saved ? 'saved' : 'add';
+}
+
+// ready：能点。locked：看得见但不能点。hidden：不显示。
+// 源文行只要浮层在就是 ready。译文行与星标同一套：翻译中 locked，失败 hidden，成功 ready。
+export function selectionToolRow(block, kind) {
+  if (block === 'source') return 'ready';
+  const mode = selectionStar({ kind, saved: false });
+  if (mode === 'hidden') return 'hidden';
+  if (mode === 'locked') return 'locked';
+  return 'ready';
+}
+
+export function textForCopy(block, { source, translation }) {
+  return block === 'translation' ? (translation ?? '') : (source ?? '');
+}
+
+export function selectionCardParts({ kind, source, phonetic = null, translation = null, saved = false }) {
+  const success = kind === 'translation';
   return {
     source,
-    showCopy: kind === 'translation',
+    phonetic,
+    translation: success ? translation : null,
+    showCopy: success,
+    showAdd: success && !saved,
+    showSaved: success && saved,
   };
 }
 
@@ -62,4 +96,13 @@ export async function copyTranslation(text, writeText) {
     return message;
   }
   return COPIED_LABEL;
+}
+
+// 浮层按钮用这一层：没有可读原因时交给调用方当没复制成，不再变成未处理的拒绝。
+export async function copyBlock(text, writeText) {
+  try {
+    return await copyTranslation(text, writeText);
+  } catch {
+    return null;
+  }
 }

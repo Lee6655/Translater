@@ -68,3 +68,79 @@ export function speakButton({ source, phase }) {
     title: enabled ? '' : NOT_ENGLISH_TITLE,
   };
 }
+
+export const SPEAK_SOURCE_LABEL = '朗读原文';
+export const SPEAK_TRANSLATION_LABEL = '朗读译文';
+export const SOURCE_SPEECH_LANG = 'en-US';
+export const TRANSLATION_SPEECH_LANG = 'zh-CN';
+
+export function speechLangFor(block) {
+  return block === 'translation' ? TRANSLATION_SPEECH_LANG : SOURCE_SPEECH_LANG;
+}
+
+// 同一块再点一次是停。点另一块就改读那一块。
+export function nextSpeech(current, block) {
+  return current === block ? null : block;
+}
+
+function guardSpeechCallback(fn) {
+  if (typeof fn !== 'function') return undefined;
+  return (event) => {
+    try {
+      fn(event);
+    } catch {
+      // 朗读结束或失败的回调不再向外抛。
+    }
+  };
+}
+
+// 名单经常晚一步才到。已经有就直接用，否则等到 voiceschanged 或超时。
+export function voicesReady(synth, timeoutMs = 1200) {
+  if (!synth || typeof synth.getVoices !== 'function') return Promise.resolve([]);
+  const current = synth.getVoices();
+  if (current.length > 0) return Promise.resolve(current);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      synth.removeEventListener?.('voiceschanged', finish);
+      resolve(synth.getVoices());
+    };
+    synth.addEventListener?.('voiceschanged', finish);
+    setTimeout(finish, timeoutMs);
+  });
+}
+
+// 英文给了名单就必须写上挑中的 voice，不能只设 lang 交给系统默认。中文只设 lang。
+// 缺能力、英文名单里没有可用语音、或抛错时返回 ok: false，不抛。
+export function speakBlock({ synth, Utterance, text, lang, voices, onend, onerror }) {
+  if (!synth || typeof synth.cancel !== 'function' || typeof synth.speak !== 'function' || typeof Utterance !== 'function') {
+    return { ok: false };
+  }
+  try {
+    let voice = null;
+    if (/^en([_-]|$)/i.test(lang ?? '') && Array.isArray(voices)) {
+      voice = pickRemoteGoogleOrLocalEnglishVoice(voices);
+      if (!voice) return { ok: false };
+    }
+    const utter = new Utterance(text);
+    utter.lang = voice ? (voice.lang || lang) : lang;
+    if (voice) utter.voice = voice;
+    utter.onend = guardSpeechCallback(onend);
+    utter.onerror = guardSpeechCallback(onerror);
+    synth.cancel();
+    synth.speak(utter);
+    return { ok: true, utterance: utter };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export function stopSpeaking(synth) {
+  try {
+    synth?.cancel?.();
+  } catch {
+    // 停不掉也不抛。
+  }
+}

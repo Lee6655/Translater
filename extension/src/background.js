@@ -1,4 +1,5 @@
 import { EngineError, createEngine } from './core/engine.js';
+import { parsePhoneticDictionary, phoneticFor } from './core/phonetic.js';
 import { testConnection } from './core/session.js';
 import { sendPageAction } from './page-actions.js';
 import { loadSettings } from './storage.js';
@@ -17,6 +18,23 @@ async function runTestConnection() {
   return testConnection(await engineWithSettings());
 }
 
+let dictionaryPromise;
+
+function phoneticDictionary() {
+  dictionaryPromise ??= fetch(chrome.runtime.getURL('src/core/phonetic-data.txt')).then(async (response) => {
+    if (!response.ok) throw new Error('音标词典没有载入。');
+    return parsePhoneticDictionary(await response.text());
+  }).catch((error) => {
+    dictionaryPromise = null;
+    throw error;
+  });
+  return dictionaryPromise;
+}
+
+async function runPhonetic({ text }) {
+  return { ok: true, phonetic: phoneticFor(text, await phoneticDictionary()) };
+}
+
 async function runTranslate({ texts, targetLanguage }) {
   const { engine } = await engineWithSettings();
   try {
@@ -31,6 +49,7 @@ async function runTranslate({ texts, targetLanguage }) {
 const MESSAGE_HANDLERS = new Map([
   ['test-connection', [runTestConnection, { ok: false, message: '测试连接时扩展内部出错，详情见后台日志。' }]],
   ['translate', [runTranslate, { ok: false, kind: 'internal', message: '翻译时扩展内部出错，详情见后台日志。' }]],
+  ['phonetic', [runPhonetic, { ok: false, message: '查音标时扩展内部出错，详情见后台日志。' }]],
 ]);
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

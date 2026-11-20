@@ -1,6 +1,8 @@
 import { languageByCode } from '../core/languages.js';
-import { COPY_LABEL, COPIED_LABEL, VIEWPORT_MARGIN, clampCardDrag, copyTranslation, nodeInsideOverlay, overlayPointerIntent, selectionCardParts } from '../core/selection-card.js';
-import { NOT_ENGLISH_TITLE, UNSPOKEN, canSpeak, pickRemoteGoogleOrLocalEnglishVoice, speakButton } from '../core/selection-speech.js';
+import { ADD_LABEL, COPY_LABEL, COPY_SOURCE_LABEL, COPIED_LABEL, SAVED_LABEL, VIEWPORT_MARGIN, clampCardDrag, copyBlock, nodeInsideOverlay, notePhonetic, overlayPointerIntent, selectionCardParts, selectionStar, selectionToolRow, textForCopy } from '../core/selection-card.js';
+import { parsePhoneticDictionary, phoneticAtOverlayOpen } from '../core/phonetic.js';
+import { commitPassage, createNotebookStore, isSingleWord } from '../core/selection-notebook.js';
+import { SPEAK_SOURCE_LABEL, SPEAK_TRANSLATION_LABEL, STOP_LABEL, nextSpeech, speakBlock, speechLangFor, stopSpeaking, voicesReady } from '../core/selection-speech.js';
 import { createSelectionSession } from '../core/selection-session.js';
 import { DEFAULT_SETTINGS } from '../core/settings.js';
 import { createEngineProxy } from './engine-proxy.js';
@@ -30,6 +32,7 @@ let overlaySource = '';
 let pressing = false;
 let noticeTimer = 0;
 let copyTimer = 0;
+let copyAckButton = null;
 // 正在拖的那张浮层。内容状态一变，paint() 会拆掉它并结束这次拖动。
 let drag = null;
 // 这次按下是在拖浮层。松手即使落在卡片外，也不当改划或点外面关闭。
@@ -38,9 +41,15 @@ let dragGesture = false;
 let overlayPointer = false;
 // 朗读不跟浮层节点走。重画时不掐断；关掉浮层才停。
 let speechToken = 0;
-let speechPhase = 'idle';
-let speechNote = '';
-let speakUi = null;
+let speechBlock = null;
+let speakButtons = [];
+let overlayTranslation = '';
+const notebook = createNotebookStore(chrome.storage.local);
+let overlayMark = { phonetic: null, saved: false };
+let overlayPhoneticError = null;
+let phoneticTask = Promise.resolve(null);
+let dictionaryTask = null;
+const STAR_PATH = 'M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z';
 
 function createSession() {
   return createSelectionSession({ engine, pageUrl: location.href, settings });
@@ -133,13 +142,203 @@ function showNotice(message) {
   noticeTimer = setTimeout(() => notice.remove(), NOTICE_MS);
 }
 
+function fillSource(sourceEl, source, phonetic) {
+  sourceEl.replaceChildren();
+  const text = document.createElement('span');
+  text.className = 'source-text';
+  text.textContent = source ?? '';
+  sourceEl.append(text);
+  if (!phonetic) return;
+  const span = document.createElement('span');
+  span.className = 'phonetic';
+  span.textContent = phonetic;
+  sourceEl.append(span);
+}
+
+function readDictionary() {
+  dictionaryTask ??= fetch(chrome.runtime.getURL('src/core/phonetic-data.txt')).then(async (response) => {
+    if (!response.ok) throw new Error('音标词典没有载入。');
+    return parsePhoneticDictionary(await response.text());
+  }).catch((error) => {
+    dictionaryTask = null;
+    throw error;
+  });
+  return dictionaryTask;
+}
+
+function phoneticForSource(source) {
+  return phoneticAtOverlayOpen(source, readDictionary);
+}
+
+function starIcon(filled) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', STAR_PATH);
+  if (filled) {
+    path.setAttribute('fill', 'currentColor');
+  } else {
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.6');
+    path.setAttribute('stroke-linejoin', 'round');
+  }
+  svg.append(path);
+  return svg;
+}
+
+function lineIcon(kind) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('aria-hidden', 'true');
+  const add = (name, attrs) => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+    svg.append(el);
+  };
+  const stroke = {
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.6',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+  };
+  if (kind === 'stop') {
+    add('rect', { x: '7', y: '7', width: '10', height: '10', rx: '1.5', ...stroke });
+  } else if (kind === 'copy') {
+    add('rect', { x: '8', y: '8', width: '11', height: '11', rx: '1.8', ...stroke });
+    add('path', { d: 'M7 15.4V6.6A1.6 1.6 0 0 1 8.6 5H16', ...stroke });
+  } else {
+    add('path', { d: 'M4 10h3.4L11.2 6.1v11.8L7.4 14H4v-4z', ...stroke });
+    add('path', { d: 'M14.3 9.2a3.5 3.5 0 0 1 0 5.6', ...stroke });
+    add('path', { d: 'M16.8 7.1a6.2 6.2 0 0 1 0 9.8', ...stroke });
+  }
+  return svg;
+}
+
+function iconButton(name, block, label, locked) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = name;
+  button.dataset.block = block;
+  button.dataset.label = label;
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  button.append(lineIcon(name));
+  if (locked) {
+    button.classList.add('is-locked');
+    button.setAttribute('aria-disabled', 'true');
+    button.tabIndex = -1;
+  }
+  return button;
+}
+
+function toolRow(block, mode) {
+  const row = document.createElement('div');
+  row.className = `icon-row ${block}-tools`;
+  const locked = mode !== 'ready';
+  if (mode === 'hidden') row.hidden = true;
+  const speakLabel = block === 'translation' ? SPEAK_TRANSLATION_LABEL : SPEAK_SOURCE_LABEL;
+  const copyLabel = block === 'translation' ? COPY_LABEL : COPY_SOURCE_LABEL;
+  const speak = iconButton('speak', block, speakLabel, locked);
+  const copy = iconButton('copy', block, copyLabel, locked);
+  const note = document.createElement('p');
+  note.className = 'copy-note';
+  note.setAttribute('role', 'status');
+  note.hidden = true;
+  if (!locked) {
+    speak.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleBlockSpeech(block);
+    });
+    copy.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      showCopyResult(copy, note, textForCopy(block, {
+        source: overlaySource,
+        translation: overlayTranslation,
+      }));
+    });
+  }
+  row.append(speak, copy, note);
+  if (!row.hidden) speakButtons.push(speak);
+  return row;
+}
+
+function renderStar(star, mode) {
+  star.hidden = mode === 'hidden';
+  star.classList.toggle('is-saved', mode === 'saved');
+  star.classList.toggle('is-locked', mode === 'locked');
+  if (mode === 'add') star.removeAttribute('aria-disabled');
+  else star.setAttribute('aria-disabled', 'true');
+  const label = mode === 'saved' ? SAVED_LABEL : ADD_LABEL;
+  star.setAttribute('aria-label', label);
+  star.title = label;
+  star.replaceChildren(starIcon(mode === 'saved'));
+}
+
+async function addCurrent(translation, star) {
+  const source = overlaySource;
+  const outcome = await commitPassage({
+    notebook,
+    source,
+    translation,
+    phoneticTask,
+    stillThere: () => overlaySource === source && star.isConnected,
+  });
+  if (!outcome.saved || overlaySource !== source || !star.isConnected) return;
+  overlayMark = notePhonetic(overlayMark, outcome.result.entry.phonetic, true);
+  overlayMark = { ...overlayMark, saved: true };
+  renderStar(star, 'saved');
+}
+
 async function translateFromDot(event) {
   event.preventDefault();
   event.stopPropagation();
+  const source = overlaySource;
+  overlayMark = { phonetic: null, saved: false };
+  overlayPhoneticError = null;
   const pending = session.translate();
-  // translate 在第一个 await 前同步进入 loading；先画出来再等结果
+  phoneticTask = phoneticForSource(source);
+  try {
+    const phonetic = await phoneticTask;
+    if (overlaySource !== source) return;
+    overlayMark = notePhonetic(overlayMark, phonetic, true);
+  } catch (error) {
+    if (overlaySource !== source) return;
+    const message = error instanceof Error ? error.message.trim() : '';
+    overlayPhoneticError = message ? error : new Error('音标词典没有载入。');
+  }
+  if (overlaySource !== source) return;
+  // 音标已经在手上再画。翻译多半还在进行，单词旁边先有音标。
   paint(session.snapshot());
-  paint(await pending);
+  let view;
+  let translateError;
+  try {
+    view = await pending;
+  } catch (error) {
+    translateError = error;
+  }
+  if (overlaySource !== source) return;
+  if (translateError) throw translateError;
+  const stillOpen = () => overlaySource === source && session.snapshot().overlay;
+  if (!stillOpen()) return;
+  let saved = false;
+  try {
+    if (view.overlay?.kind === 'translation') saved = Boolean(await notebook.find(source));
+  } catch (error) {
+    if (stillOpen()) paint(view);
+    throw error;
+  }
+  if (!stillOpen()) return;
+  overlayMark = { phonetic: overlayMark.phonetic, saved };
+  paint(view);
 }
 
 function paint(view) {
@@ -151,6 +350,7 @@ function paint(view) {
   if (view.notice) showNotice(view.notice);
 
   if (view.showDot && anchor) {
+    if (isSingleWord(overlaySource)) readDictionary().catch(() => {});
     const dot = document.createElement(DOT_TAG);
     dot.title = '划线翻译';
     dot.setAttribute('role', 'button');
@@ -175,19 +375,44 @@ function overlayElement({ kind, text }, source) {
 
   const root = host.attachShadow({ mode: 'closed' });
   root.adoptedStyleSheets = [overlayStyles];
-  const parts = selectionCardParts({ kind, source });
+  const parts = selectionCardParts({
+    kind,
+    source,
+    phonetic: overlayMark.phonetic,
+    translation: text,
+    saved: overlayMark.saved,
+  });
   root.innerHTML = `
     <div class="card">
       <div class="bar">
         <span class="brand"><span class="logo"></span>对照翻译</span>
         <span class="direction"></span>
-        <button class="close" type="button" aria-label="关闭" title="关闭（Esc）">×</button>
+        <button class="star" type="button"></button>
+        <button class="close" type="button" aria-label="关闭" title="关闭（Esc）"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 4 L12 12 M12 4 L4 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg></button>
       </div>
       <p class="source"></p>
       <div class="body" role="status"></div>
     </div>`;
-  root.querySelector('.source').textContent = parts.source ?? '';
+  const sourceEl = root.querySelector('.source');
+  fillSource(sourceEl, parts.source, parts.phonetic);
+  if (overlayPhoneticError) {
+    const note = document.createElement('p');
+    note.className = 'phonetic-error';
+    note.setAttribute('role', 'status');
+    note.textContent = overlayPhoneticError.message;
+    sourceEl.after(note);
+  }
   root.querySelector('.direction').textContent = `自动检测 → ${languageByCode(settings.webTargetLanguage).label}`;
+  const star = root.querySelector('.star');
+  const mode = selectionStar({ kind, saved: overlayMark.saved });
+  renderStar(star, mode);
+  if (mode === 'add') {
+    star.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      addCurrent(text ?? '', star);
+    });
+  }
   root.querySelector('.close').addEventListener('click', () => paint(session.dismiss()));
 
   const body = root.querySelector('.body');
@@ -197,10 +422,15 @@ function overlayElement({ kind, text }, source) {
       'beforeend',
       '<span class="hidden">翻译中…</span><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i>',
     );
+  } else if (kind === 'failure') {
+    const content = document.createElement('div');
+    content.className = 'failure';
+    content.textContent = text ?? '';
+    body.append(content);
   } else {
     const content = document.createElement('div');
-    content.className = kind === 'failure' ? 'failure' : 'translation';
-    content.textContent = text ?? '';
+    content.className = 'translation';
+    content.append(document.createTextNode(parts.translation ?? ''));
     body.append(content);
   }
 
@@ -212,130 +442,71 @@ function overlayElement({ kind, text }, source) {
     event.preventDefault();
   });
   attachDrag(host, root.querySelector('.bar'));
-  const foot = document.createElement('div');
-  foot.className = 'foot';
   card.classList.add('with-copy');
-  const control = speakButton({ source, phase: speechPhase });
-  const wrap = document.createElement('span');
-  wrap.className = 'hit';
-  const speak = document.createElement('button');
-  speak.className = 'speak';
-  speak.type = 'button';
-  speak.textContent = control.label;
-  speak.setAttribute('aria-label', control.label);
-  if (!control.enabled) {
-    speak.classList.add('is-muted');
-    speak.setAttribute('aria-disabled', 'true');
-    speak.tabIndex = -1;
-    speak.style.pointerEvents = 'none';
-    wrap.title = control.title || NOT_ENGLISH_TITLE;
-  } else {
-    speak.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      toggleSpeak();
-    });
-  }
-  wrap.append(speak);
-  const note = document.createElement('p');
-  note.className = 'copy-note';
-  note.setAttribute('role', 'status');
-  note.hidden = speechNote === '';
-  note.textContent = speechNote;
-  foot.append(wrap);
-  if (parts.showCopy) {
-    const button = document.createElement('button');
-    button.className = 'copy';
-    button.type = 'button';
-    button.textContent = COPY_LABEL;
-    const copyNote = document.createElement('p');
-    copyNote.className = 'copy-note';
-    copyNote.setAttribute('role', 'status');
-    copyNote.hidden = true;
-    button.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      showCopyResult(button, copyNote, text ?? '');
-    });
-    foot.append(button, copyNote);
-  }
-  foot.append(note);
-  card.append(foot);
-  speakUi = { button: speak, note };
+  overlayTranslation = parts.translation ?? '';
+  speakButtons = [];
+  const sourceAnchor = root.querySelector('.phonetic-error') ?? sourceEl;
+  sourceAnchor.after(toolRow('source', selectionToolRow('source', kind)));
+  body.after(toolRow('translation', selectionToolRow('translation', kind)));
+  applySpeakButtons();
   return host;
 }
 
-function applySpeakButton() {
-  if (!speakUi?.button.isConnected) return;
-  const control = speakButton({ source: overlaySource, phase: speechPhase });
-  speakUi.button.textContent = control.label;
-  speakUi.button.setAttribute('aria-label', control.label);
-  speakUi.note.hidden = speechNote === '';
-  speakUi.note.textContent = speechNote;
+function applySpeakButtons() {
+  for (const button of speakButtons) {
+    if (!button.isConnected) continue;
+    const stopping = speechBlock !== null && button.dataset.block === speechBlock;
+    const label = stopping ? STOP_LABEL : (button.dataset.label || '');
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.classList.toggle('is-speaking', stopping);
+    button.replaceChildren(lineIcon(stopping ? 'stop' : 'speak'));
+  }
 }
 
 function stopSpeech() {
-  const active = speechPhase !== 'idle';
+  const active = speechBlock !== null;
   speechToken += 1;
-  speechPhase = 'idle';
-  speechNote = '';
-  if (active) window.speechSynthesis?.cancel();
+  speechBlock = null;
+  if (active) stopSpeaking(window.speechSynthesis);
+  applySpeakButtons();
 }
 
-function voicesReady() {
-  const synth = window.speechSynthesis;
-  if (!synth) return Promise.resolve([]);
-  const current = synth.getVoices();
-  if (current.length > 0) return Promise.resolve(current);
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      synth.removeEventListener('voiceschanged', finish);
-      resolve(synth.getVoices());
-    };
-    synth.addEventListener('voiceschanged', finish);
-    setTimeout(finish, 1200);
-  });
-}
-
-async function toggleSpeak() {
-  if (!canSpeak(overlaySource)) return;
-  if (speechPhase !== 'idle') {
+async function toggleBlockSpeech(block) {
+  const next = nextSpeech(speechBlock, block);
+  if (next == null) {
     stopSpeech();
-    applySpeakButton();
     return;
   }
   const my = ++speechToken;
-  speechPhase = 'pending';
-  speechNote = '';
-  applySpeakButton();
-  const voice = pickRemoteGoogleOrLocalEnglishVoice(await voicesReady());
+  speechBlock = next;
+  applySpeakButtons();
+  stopSpeaking(window.speechSynthesis);
+  const text = next === 'translation' ? overlayTranslation : overlaySource;
+  const lang = speechLangFor(next);
+  const voices = next === 'source' ? await voicesReady(window.speechSynthesis) : undefined;
   if (my !== speechToken) return;
-  if (!voice || !window.speechSynthesis) {
-    speechPhase = 'idle';
-    speechNote = UNSPOKEN;
-    applySpeakButton();
+  let ended = false;
+  const finish = () => {
+    if (ended || my !== speechToken) return;
+    ended = true;
+    speechBlock = null;
+    applySpeakButtons();
+  };
+  const result = speakBlock({
+    synth: window.speechSynthesis,
+    Utterance: window.SpeechSynthesisUtterance,
+    text,
+    lang,
+    voices,
+    onend: finish,
+    onerror: finish,
+  });
+  if (ended || my !== speechToken || !result.ok) {
+    if (!ended && my === speechToken) finish();
     return;
   }
-  const utter = new SpeechSynthesisUtterance(overlaySource);
-  utter.voice = voice;
-  utter.lang = voice.lang || 'en-US';
-  const finish = (failed) => {
-    if (my !== speechToken) return;
-    speechPhase = 'idle';
-    if (failed) speechNote = UNSPOKEN;
-    applySpeakButton();
-  };
-  utter.onend = () => finish(false);
-  utter.onerror = (event) => {
-    const canceled = event.error === 'interrupted' || event.error === 'canceled';
-    finish(!canceled);
-  };
-  speechPhase = 'speaking';
-  window.speechSynthesis.speak(utter);
-  applySpeakButton();
+  applySpeakButtons();
 }
 
 function elementPath(event) {
@@ -396,18 +567,28 @@ function attachDrag(host, bar) {
   });
 }
 
-async function showCopyResult(button, note, translation) {
+function restoreCopyLabel(button) {
+  const label = button.dataset.label || '';
+  button.setAttribute('aria-label', label);
+  button.title = label;
+}
+
+async function showCopyResult(button, note, text) {
   clearTimeout(copyTimer);
+  if (copyAckButton && copyAckButton !== button && copyAckButton.isConnected) restoreCopyLabel(copyAckButton);
   note.hidden = true;
   note.textContent = '';
-  button.textContent = COPY_LABEL;
-  const message = await copyTranslation(translation, (value) => navigator.clipboard.writeText(value));
-  if (!button.isConnected) return;
+  restoreCopyLabel(button);
+  const message = await copyBlock(text, (value) => navigator.clipboard.writeText(value));
+  if (!button.isConnected || message == null) return;
   if (message === COPIED_LABEL) {
-    button.textContent = COPIED_LABEL;
+    button.setAttribute('aria-label', COPIED_LABEL);
+    button.title = COPIED_LABEL;
+    copyAckButton = button;
     copyTimer = setTimeout(() => {
       if (!button.isConnected) return;
-      button.textContent = COPY_LABEL;
+      restoreCopyLabel(button);
+      if (copyAckButton === button) copyAckButton = null;
     }, COPY_ACK_MS);
     return;
   }
