@@ -6,11 +6,13 @@ const TRANSLATION_TAG = 'duizhao-translation';
 const ORIGINAL_TAG = 'duizhao-original';
 const NOTICE_TAG = 'duizhao-notice';
 const SELECTION_UI = 'duizhao-selection-dot, duizhao-selection-overlay, duizhao-selection-notice';
+// 播放器字幕和双语字幕不是网页翻译的文本块。开关上的字也不是。
+const PLAYER_CAPTION = '.ytp-caption-window-container, duizhao-bilingual-subtitle, duizhao-video-subtitles';
 const NOTICE_MS = 4000;
 
 // 这些元素里的文字不归入任何文本块。图片替代文字和占位符是属性，不是文字节点，本来就读不到。
 // 藏起来的原文属于已经有译文的块，再切块时不算新内容。
-const IGNORED_TEXT = `script, style, noscript, template, button, textarea, select, svg, math, ${TRANSLATION_TAG}, ${ORIGINAL_TAG}, ${NOTICE_TAG}, ${SELECTION_UI}`;
+const IGNORED_TEXT = `script, style, noscript, template, button, textarea, select, svg, math, ${TRANSLATION_TAG}, ${ORIGINAL_TAG}, ${NOTICE_TAG}, ${SELECTION_UI}, ${PLAYER_CAPTION}`;
 // 行内的 code 留在句子里一起译（只插入译文，原文不会被改）；成块的代码和表单整块跳过
 const SKIPPED_BLOCK = 'pre, code, form';
 // 在这些元素里面的 header / footer 只是文章自己的页眉页脚，算正文
@@ -203,7 +205,7 @@ function onNodesAdded(records) {
   for (const { addedNodes } of records) {
     for (const node of addedNodes) {
       const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
-      if (!element?.isConnected || element.closest(`${TRANSLATION_TAG}, ${ORIGINAL_TAG}, ${NOTICE_TAG}, ${SELECTION_UI}`)) continue;
+      if (!element?.isConnected || element.closest(`${TRANSLATION_TAG}, ${ORIGINAL_TAG}, ${NOTICE_TAG}, ${SELECTION_UI}, ${PLAYER_CAPTION}`)) continue;
       for (const block of collectBlocks(blockContainer(element))) blocks.set(block.id, block);
     }
   }
