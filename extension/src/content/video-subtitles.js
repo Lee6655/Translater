@@ -1,4 +1,4 @@
-import { createVideoSubtitlesSession } from '../core/video-subtitles-session.js';
+import { createVideoSubtitlesSession, watchVideoId } from '../core/video-subtitles-session.js';
 import { DEFAULT_SETTINGS } from '../core/settings.js';
 import { createEngineProxy } from './engine-proxy.js';
 
@@ -22,19 +22,9 @@ const session = createVideoSubtitlesSession({
 let player = null;
 let observer = null;
 let lastCaption;
-let seenId = videoId(location.href);
+let seenId = watchVideoId(location.href);
 let frame = 0;
 let queued = false;
-
-function videoId(pageUrl) {
-  try {
-    const parsed = new URL(pageUrl);
-    if (parsed.pathname !== '/watch') return '';
-    return parsed.searchParams.get('v') || '';
-  } catch {
-    return '';
-  }
-}
 
 function shown(element) {
   if (!element) return false;
@@ -43,7 +33,7 @@ function shown(element) {
 }
 
 // 直播和首播看播放器上的标记，不看地址。推荐栏里别的片子的「直播」不算。
-function detectLive(current) {
+function detectLiveOrPremiere(current) {
   if (!current) return false;
   if (shown(current.querySelector('.ytp-live-badge'))) return true;
   const slate = current.querySelector('.ytp-offline-slate');
@@ -58,9 +48,13 @@ function detectLive(current) {
 
 // 只读主视频已经画出来的字幕。广告期间播放器带 ad-showing，广告上的字不送进会话。
 // 两行视觉字幕用换行连成一句；译文节点不在这些行里，不会被当成原文。
+function captionWindow(current) {
+  return current.querySelector('.ytp-caption-window-container .caption-window');
+}
+
 function readCaption(current) {
   if (!current || current.classList.contains('ad-showing')) return null;
-  const win = current.querySelector('.ytp-caption-window-container .caption-window');
+  const win = captionWindow(current);
   if (!win || !shown(win)) return null;
   const lines = [...win.querySelectorAll('.caption-visual-line')];
   const parts = (lines.length > 0 ? lines : [...win.querySelectorAll('.ytp-caption-segment')])
@@ -86,8 +80,11 @@ function paint(view) {
     button.textContent = '视频字幕';
     button.addEventListener('click', () => {
       const playing = document.querySelector('#movie_player');
-      session.setLiveOrPremiere(detectLive(playing));
-      session.press().then(paint);
+      session.setLiveOrPremiere(detectLiveOrPremiere(playing));
+      const pending = session.press();
+      // press 在第一次等待之前就把开关拨开。先画出来，等待时再点才是关掉。
+      paint(session.snapshot());
+      pending.then(paint);
     });
     root.append(note, button);
     current.append(root);
@@ -104,7 +101,7 @@ function paint(view) {
     existing?.remove();
     return;
   }
-  const win = current.querySelector('.ytp-caption-window-container .caption-window');
+  const win = captionWindow(current);
   if (!win) {
     existing?.remove();
     return;
@@ -131,7 +128,7 @@ function bind(current) {
 
 async function sync() {
   const urlAtStart = location.href;
-  const id = videoId(urlAtStart);
+  const id = watchVideoId(urlAtStart);
   if (id !== seenId) {
     seenId = id;
     lastCaption = undefined;
@@ -144,14 +141,17 @@ async function sync() {
     paint(session.snapshot());
     return;
   }
-  session.setLiveOrPremiere(detectLive(current));
+  session.setLiveOrPremiere(detectLiveOrPremiere(current));
   const text = readCaption(current);
   if (text === lastCaption) {
     paint(session.snapshot());
     return;
   }
   lastCaption = text;
-  const view = await session.caption(text);
+  const pending = session.caption(text);
+  // 换句时会话已经拿掉上一句的译文。先画掉，免得旧译文贴在新句子下面等到请求回来。
+  paint(session.snapshot());
+  const view = await pending;
   if (location.href !== urlAtStart) return;
   paint(view);
 }

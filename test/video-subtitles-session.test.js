@@ -112,13 +112,18 @@ test('含换行的一句整句发送，不按句号切开，也不因超过约 2
 test('去掉空白后过短、纯空白、纯数字：不发送，不算失败', async () => {
   const { press, caption, requests, snapshot } = session();
   await press();
-  for (const text of ['a', '  a  ', '', '   ', '12', '  3.14  ', '2024-01-01']) {
+  for (const text of ['a', '  a  ', '', '   ', '12', '  １２  ']) {
     const view = await caption(text);
     assert.equal(view.on, true, JSON.stringify(text));
     assert.equal(view.notice, null, JSON.stringify(text));
     assert.equal(view.translation, null, JSON.stringify(text));
   }
   assert.equal(requests.length, 0);
+  for (const text of ['12:30', '3.14', '2024-01-01', '..']) {
+    const view = await caption(text);
+    assert.equal(view.translation, `译:${text}`, text);
+  }
+  assert.equal(requests.length, 4);
   assert.equal(snapshot().notice, null);
 });
 
@@ -624,7 +629,7 @@ test('改设置后，当前这句的译文留到这句消失，新句子才用�
   assert.equal(requests.at(-1).targetLanguage, 'ja');
 });
 
-test('换了字幕轨道，新的文字按新的一句来译', async () => {
+test('画面上的字幕句换成另一句文字时，按新的一句来译', async () => {
   const { press, caption, requests } = session();
   await caption('Hello.');
   await press();

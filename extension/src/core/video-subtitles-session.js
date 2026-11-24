@@ -5,14 +5,14 @@ import { isAllowed } from './paywall.js';
 const NOT_ALLOWED = '视频字幕暂未开放。';
 const LIVE_NOTICE = '这支正在直播或首播，这一期不做视频字幕。';
 const MISSING_KEY = '还没有填写密钥，请先在设置里填写密钥。';
-const NUMBERS_ONLY = /^[\p{Nd}\s.,:/-]+$/u;
+const DIGITS_ONLY = /^\p{Nd}+$/u;
 
 function view({ showSwitch = false, on = false, notice = null, translation = null } = {}) {
   return { showSwitch, on, notice, translation };
 }
 
 // 桌面版观看页才有视频标识。Shorts、嵌入、移动站和 youtu.be 短链都不是。
-function watchVideoId(pageUrl) {
+export function watchVideoId(pageUrl) {
   let parsed;
   try {
     parsed = new URL(pageUrl);
@@ -30,7 +30,8 @@ function normalizeCaption(text) {
 }
 
 function worthSending(text) {
-  return [...text].length >= 2 && !NUMBERS_ONLY.test(text);
+  // 纯数字只认数字本身。时刻、日期和标点不是数字；一个标点已经被「短于 2 个字符」挡住。
+  return [...text].length >= 2 && !DIGITS_ONLY.test(text);
 }
 
 // 内容脚本只拿这些事实。密钥留在后台，这里只有「填了没有」。
@@ -57,7 +58,7 @@ export function createVideoSubtitlesSession({
   let on = false;
   let notice = null;
   let translation = null;
-  let shownFor = null;
+  let shownCaption = null;
   let token = 0;
   // 去掉首尾空白后的字幕、目标语言、根地址、模型名 → 这一次的译文。关掉和暂停都不清。
   const memory = new Map();
@@ -71,7 +72,7 @@ export function createVideoSubtitlesSession({
     translation = null;
     currentRaw = null;
     token += 1;
-    shownFor = null;
+    shownCaption = null;
     memory.clear();
   }
 
@@ -81,18 +82,29 @@ export function createVideoSubtitlesSession({
   }
 
   function clearShownIfDifferent(text) {
-    if (shownFor === text) return;
+    if (shownCaption === text) return;
     translation = null;
-    shownFor = null;
+    shownCaption = null;
   }
 
   function failCurrent(message, text) {
     on = false;
     notice = message;
-    if (shownFor !== text) {
+    if (shownCaption !== text) {
       translation = null;
-      shownFor = null;
+      shownCaption = null;
     }
+  }
+
+  function stop(nextNotice) {
+    on = false;
+    translation = null;
+    shownCaption = null;
+    notice = nextNotice;
+  }
+
+  function stillCurrent(requestId, text) {
+    return requestId === token && on && !pausedNow() && normalizeCaption(currentRaw) === text;
   }
 
   function memoryKey(text) {
@@ -127,7 +139,7 @@ export function createVideoSubtitlesSession({
 
   async function translateCurrent() {
     const text = normalizeCaption(currentRaw);
-    const my = ++token;
+    const requestId = ++token;
     if (!on || pausedNow() || !worthSending(text)) {
       clearShownIfDifferent(text);
       return;
@@ -143,56 +155,41 @@ export function createVideoSubtitlesSession({
     try {
       translated = await pending;
     } catch (error) {
-      if (my !== token || !on || pausedNow()) return;
+      if (!stillCurrent(requestId, text)) return;
       if (!(error instanceof EngineError)) throw error;
-      if (normalizeCaption(currentRaw) !== text) return;
       failCurrent(error.message, text);
       return;
     }
-    if (my !== token || !on || pausedNow()) return;
-    if (normalizeCaption(currentRaw) !== text) return;
+    if (!stillCurrent(requestId, text)) return;
     if (translated.trim() === text) {
       translation = null;
-      shownFor = null;
+      shownCaption = null;
       return;
     }
     translation = translated;
-    shownFor = text;
+    shownCaption = text;
   }
 
   async function press() {
     if (!showSwitch()) return snapshot();
     if (!allowed('video-subtitles')) {
-      on = false;
-      notice = NOT_ALLOWED;
-      translation = null;
+      stop(NOT_ALLOWED);
       return snapshot();
     }
     if (pausedNow()) {
-      on = false;
-      translation = null;
-      shownFor = null;
-      notice = PAUSED_NOTICE;
+      stop(PAUSED_NOTICE);
       return snapshot();
     }
     if (!keyFilled()) {
-      on = false;
-      translation = null;
-      shownFor = null;
-      notice = MISSING_KEY;
+      stop(MISSING_KEY);
       return snapshot();
     }
     if (live) {
-      on = false;
-      notice = LIVE_NOTICE;
-      translation = null;
+      stop(LIVE_NOTICE);
       return snapshot();
     }
     if (on) {
-      on = false;
-      translation = null;
-      shownFor = null;
-      notice = null;
+      stop(null);
       return snapshot();
     }
     on = true;
@@ -219,10 +216,7 @@ export function createVideoSubtitlesSession({
   function applySettings() {
     if (!showSwitch()) return snapshot();
     if (pausedNow()) {
-      on = false;
-      translation = null;
-      shownFor = null;
-      notice = PAUSED_NOTICE;
+      stop(PAUSED_NOTICE);
       return snapshot();
     }
     if (notice === PAUSED_NOTICE) notice = null;

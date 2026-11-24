@@ -37,6 +37,16 @@ duizhao-video-subtitles p {
   text-shadow: 0 0 2px #000, 0 1px 2px #000;
 }
 
+/* 原文字幕和双语字幕都要能划选。播放器默认让点击穿透，这里把字幕本身重新交给指针。 */
+.ytp-caption-window-container .caption-window,
+.ytp-caption-window-container .captions-text,
+.ytp-caption-window-container .ytp-caption-segment,
+duizhao-bilingual-subtitle {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  pointer-events: auto !important;
+}
+
 /* 译文贴在原文字幕那一块里，字幕窗口被挪走时一起走。浅色字加暗边，没有背景，也没有左侧色条。 */
 duizhao-bilingual-subtitle {
   display: block !important;
