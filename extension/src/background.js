@@ -2,6 +2,7 @@ import { EngineError, createEngine } from './core/engine.js';
 import { parsePhoneticDictionary, phoneticFor } from './core/phonetic.js';
 import { testConnection } from './core/session.js';
 import { sendPageAction } from './page-actions.js';
+import { videoSubtitleFacts } from './core/video-subtitles-session.js';
 import { loadSettings } from './storage.js';
 
 const PAGE_MENU = [
@@ -45,6 +46,10 @@ async function runTranslate({ texts, targetLanguage }) {
   }
 }
 
+async function runVideoSubtitleFacts() {
+  return { ok: true, ...videoSubtitleFacts(await loadSettings()) };
+}
+
 async function runTranslateWord({ text, targetLanguage }) {
   const { engine } = await engineWithSettings();
   try {
@@ -60,6 +65,7 @@ const MESSAGE_HANDLERS = new Map([
   ['test-connection', [runTestConnection, { ok: false, message: '测试连接时扩展内部出错，详情见后台日志。' }]],
   ['translate', [runTranslate, { ok: false, kind: 'internal', message: '翻译时扩展内部出错，详情见后台日志。' }]],
   ['translate-word', [runTranslateWord, { ok: false, kind: 'internal', message: '翻译时扩展内部出错，详情见后台日志。' }]],
+  ['video-subtitle-facts', [runVideoSubtitleFacts, { ok: false }]],
   ['phonetic', [runPhonetic, { ok: false, message: '查音标时扩展内部出错，详情见后台日志。' }]],
 ]);
 

@@ -26,6 +26,17 @@
       "js": ["src/content/selection-loader.js"],
       "css": ["src/content/selection.css"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://www.youtube.com/*",
+        "https://www.youtube.com/*",
+        "http://youtube.com/*",
+        "https://youtube.com/*"
+      ],
+      "js": ["src/content/video-subtitles-loader.js"],
+      "css": ["src/content/video-subtitles.css"],
+      "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
@@ -41,6 +52,8 @@
         "src/core/page-session.js",
         "src/core/input-session.js",
         "src/core/selection-session.js",
+        "src/content/video-subtitles.js",
+        "src/core/video-subtitles-session.js",
         "src/core/selection-notebook.js",
         "src/core/selection-card.js",
         "src/core/selection-speech.js",

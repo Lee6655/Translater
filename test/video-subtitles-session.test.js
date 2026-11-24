@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createVideoSubtitlesSession } from '../extension/src/core/video-subtitles-session.js';
+import { createVideoSubtitlesSession, videoSubtitleFacts } from '../extension/src/core/video-subtitles-session.js';
 import { DEFAULT_SETTINGS } from '../extension/src/core/settings.js';
 import { isAllowed, LATER_CAPABILITIES } from '../extension/src/core/paywall.js';
 
@@ -220,6 +220,58 @@ test('付费壁放行视频字幕，以后名单不再列出它', () => {
   for (const item of LATER_CAPABILITIES) {
     assert.deepEqual(Object.keys(item).sort(), ['id', 'label']);
   }
+});
+
+test('新会话默认关着，不向引擎要译文', () => {
+  const { snapshot, requests } = session();
+  assert.deepEqual(snapshot(), { showSwitch: true, on: false, notice: null, translation: null });
+  assert.equal(requests.length, 0);
+});
+
+test('地址变成观看页才出现开关，离开观看页后关掉且不再请求', async () => {
+  const { navigate, press, caption, requests, snapshot } = session({ pageUrl: 'https://www.youtube.com/' });
+  await caption('Hello.');
+  assert.equal((await press()).showSwitch, false);
+  assert.equal(requests.length, 0);
+
+  navigate('https://www.youtube.com/watch?v=abc');
+  await caption('Hello.');
+  const opened = await press();
+  assert.equal(opened.showSwitch, true);
+  assert.equal(opened.on, true);
+  assert.equal(opened.translation, '译:Hello.');
+
+  navigate('https://www.youtube.com/shorts/abc');
+  assert.equal(snapshot().showSwitch, false);
+  assert.equal(snapshot().on, false);
+  assert.equal(snapshot().translation, null);
+  const sent = requests.length;
+  await caption('Nope.');
+  await press();
+  assert.equal(requests.length, sent);
+
+  navigate('https://www.youtube.com/watch?v=abc');
+  assert.equal(snapshot().on, false);
+  assert.equal(requests.length, sent);
+});
+
+test('交给页面的设置事实没有密钥本身', () => {
+  const facts = videoSubtitleFacts({
+    ...DEFAULT_SETTINGS,
+    apiKey: KEY,
+    webTargetLanguage: 'ja',
+    baseUrl: 'https://api.example.com/v1',
+    model: 'demo',
+    pausedHosts: ['www.youtube.com'],
+  });
+  assert.equal(facts.hasKey, true);
+  assert.equal(Object.hasOwn(facts, 'apiKey'), false);
+  assert.equal(JSON.stringify(facts).includes(KEY), false);
+  assert.equal(facts.webTargetLanguage, 'ja');
+  assert.equal(facts.baseUrl, 'https://api.example.com/v1');
+  assert.equal(facts.model, 'demo');
+  assert.deepEqual(facts.pausedHosts, ['www.youtube.com']);
+  assert.equal(videoSubtitleFacts({ ...DEFAULT_SETTINGS, apiKey: '   ' }).hasKey, false);
 });
 
 test('设置页说明开关在播放器上且默认关，没有总开关，没有源语言，以后里没有购买', () => {

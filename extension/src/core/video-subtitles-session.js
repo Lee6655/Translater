@@ -30,6 +30,17 @@ function worthSending(text) {
   return [...text].length >= 2 && !NUMBERS_ONLY.test(text);
 }
 
+// 内容脚本只拿这些事实。密钥留在后台，这里只有「填了没有」。
+export function videoSubtitleFacts(settings) {
+  return {
+    hasKey: Boolean(settings.apiKey?.trim()),
+    webTargetLanguage: settings.webTargetLanguage,
+    baseUrl: settings.baseUrl,
+    model: settings.model,
+    pausedHosts: settings.pausedHosts ?? [],
+  };
+}
+
 export function createVideoSubtitlesSession({
   engine,
   pageUrl,
@@ -37,6 +48,7 @@ export function createVideoSubtitlesSession({
   liveOrPremiere = false,
   allowed = isAllowed,
 }) {
+  let url = pageUrl;
   let live = liveOrPremiere;
   let currentRaw = null;
   let on = false;
@@ -44,7 +56,15 @@ export function createVideoSubtitlesSession({
   let translation = null;
   let token = 0;
 
-  const showSwitch = () => watchVideoId(pageUrl) != null;
+  const showSwitch = () => watchVideoId(url) != null;
+
+  function resetLine() {
+    on = false;
+    notice = null;
+    translation = null;
+    currentRaw = null;
+    token += 1;
+  }
 
   function snapshot() {
     return view({
@@ -98,5 +118,13 @@ export function createVideoSubtitlesSession({
     return snapshot();
   }
 
-  return { press, caption, snapshot, setLiveOrPremiere };
+  // 只改播放时间或播放列表时视频标识不变，开关和这一页的状态都留着。
+  function navigate(nextUrl) {
+    const previous = watchVideoId(url);
+    url = nextUrl;
+    if (previous !== watchVideoId(url)) resetLine();
+    return snapshot();
+  }
+
+  return { press, caption, snapshot, setLiveOrPremiere, navigate };
 }
