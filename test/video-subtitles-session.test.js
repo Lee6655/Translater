@@ -4,9 +4,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { EngineError, countMismatchError } from '../extension/src/core/engine.js';
 import { createVideoSubtitlesSession, videoSubtitleFacts } from '../extension/src/core/video-subtitles-session.js';
 import { DEFAULT_SETTINGS } from '../extension/src/core/settings.js';
 import { isAllowed, LATER_CAPABILITIES } from '../extension/src/core/paywall.js';
+import { PAUSED_NOTICE } from '../extension/src/core/pause.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -22,6 +24,20 @@ function fakeEngine(translate = (text) => `译:${text}`) {
     },
   };
   return { engine, requests };
+}
+
+function deferredEngine() {
+  const requests = [];
+  const pending = [];
+  const engine = {
+    translate(texts, targetLanguage) {
+      requests.push({ texts, targetLanguage });
+      return new Promise((resolve, reject) => {
+        pending.push({ resolve, reject });
+      });
+    },
+  };
+  return { engine, requests, pending };
 }
 
 function session(overrides = {}) {
@@ -253,6 +269,280 @@ test('地址变成观看页才出现开关，离开观看页后关掉且不再�
   navigate('https://www.youtube.com/watch?v=abc');
   assert.equal(snapshot().on, false);
   assert.equal(requests.length, sent);
+});
+
+test('同一句只请求一次，拖回去显示记住的译文', async () => {
+  const { press, caption, requests } = session();
+  await caption('Hello.');
+  await press();
+  await caption('Hello.');
+  await caption('Next line.');
+  const back = await caption('Hello.');
+  assert.equal(back.translation, '译:Hello.');
+  assert.equal(back.on, true);
+  assert.deepEqual(requests.map((request) => request.texts[0]), ['Hello.', 'Next line.']);
+});
+
+test('目标语言、根地址或模型名不同，同一句会再请求', async () => {
+  const { press, caption, requests, settings } = session();
+  await caption('Hello.');
+  await press();
+  settings.model = 'other-model';
+  await caption('Next line.');
+  await caption('Hello.');
+  settings.baseUrl = 'https://api.example.com/v1';
+  await caption('Next line.');
+  settings.webTargetLanguage = 'ja';
+  const again = await caption('Hello.');
+  assert.equal(again.translation, '译:Hello.');
+  assert.equal(requests.length, 5);
+  assert.equal(requests.at(-1).targetLanguage, 'ja');
+});
+
+test('服务商原样返回时下方不叠译文，再遇到不再请求', async () => {
+  const { press, caption, requests } = session({ translate: (text) => text });
+  await caption('Hello.');
+  const first = await press();
+  assert.equal(first.translation, null);
+  assert.equal(first.notice, null);
+  assert.equal(first.on, true);
+  await caption('Next line.');
+  const back = await caption('Hello.');
+  assert.equal(back.translation, null);
+  assert.equal(requests.length, 2);
+});
+
+test('关掉只收起译文；晚到的成功记下来，再打开同一句不再请求', async () => {
+  const { engine, requests, pending } = deferredEngine();
+  const { press, caption, snapshot } = session({ engine, requests });
+  await caption('Hello.');
+  const opening = press();
+  assert.equal(pending.length, 1);
+  const closed = await press();
+  assert.equal(closed.on, false);
+  assert.equal(closed.translation, null);
+  pending[0].resolve(['你好']);
+  await opening;
+  assert.equal(snapshot().on, false);
+  assert.equal(snapshot().translation, null);
+  const reopened = await press();
+  assert.equal(reopened.on, true);
+  assert.equal(reopened.translation, '你好');
+  assert.equal(requests.length, 1);
+  assert.equal(reopened.notice?.includes(KEY) ?? false, false);
+});
+
+test('关掉时这一句还没回来，再打开不另发，就等那次结果', async () => {
+  const { engine, requests, pending } = deferredEngine();
+  const { press, caption, snapshot } = session({ engine, requests });
+  await caption('Hello.');
+  const opening = press();
+  await press();
+  const waiting = press();
+  assert.equal(snapshot().translation, null);
+  assert.equal(requests.length, 1);
+  pending[0].resolve(['你好']);
+  assert.equal((await waiting).translation, '你好');
+  await opening;
+  assert.equal(requests.length, 1);
+});
+
+test('暂停这个网站就关掉并收起译文；取消暂停不自动打开，记忆还在', async () => {
+  const { engine, requests, pending } = deferredEngine();
+  const pausedHosts = [];
+  const { press, caption, applySettings, snapshot, settings } = session({
+    engine,
+    requests,
+    settings: { pausedHosts },
+  });
+  await caption('Hello.');
+  const opening = press();
+  assert.equal(pending.length, 1);
+  settings.pausedHosts = ['www.youtube.com'];
+  const paused = applySettings();
+  assert.equal(paused.on, false);
+  assert.equal(paused.translation, null);
+  assert.equal(paused.notice, PAUSED_NOTICE);
+  assert.equal(paused.notice.includes(KEY), false);
+  await caption('Another line.');
+  assert.equal(requests.length, 1);
+  pending[0].resolve(['你好']);
+  await opening;
+  assert.equal(snapshot().translation, null);
+  assert.equal(snapshot().on, false);
+
+  settings.pausedHosts = [];
+  const resumed = applySettings();
+  assert.equal(resumed.on, false);
+  assert.equal(resumed.notice, null);
+  assert.equal(requests.length, 1);
+  await caption('Hello.');
+  const again = await press();
+  assert.equal(again.translation, '你好');
+  assert.equal(requests.length, 1);
+});
+
+test('当前句失败时字幕里不写错误，新句子不再自动请求，再点一次从当前句继续', async () => {
+  const requests = [];
+  const engine = {
+    async translate(texts, targetLanguage) {
+      requests.push({ texts, targetLanguage });
+      if (texts[0] === 'Next.') throw new EngineError('network', '连不上服务商，请检查网络和根地址。');
+      return texts.map((text) => `译:${text}`);
+    },
+  };
+  const { press, caption, snapshot } = session({ engine, requests });
+  await caption('Hello.');
+  await press();
+  const failed = await caption('Next.');
+  assert.equal(failed.on, false);
+  assert.equal(failed.translation, null);
+  assert.equal(failed.notice, '连不上服务商，请检查网络和根地址。');
+  assert.equal(failed.notice.includes(KEY), false);
+  await caption('Later.');
+  assert.equal(requests.length, 2);
+  assert.equal(snapshot().notice, failed.notice);
+
+  await caption('Hello.');
+  const continued = await press();
+  assert.equal(continued.on, true);
+  assert.equal(continued.notice, null);
+  assert.equal(continued.translation, '译:Hello.');
+  assert.equal(requests.length, 2);
+});
+
+test('已经离开画面的那一句失败不停、不显示、不记住', async () => {
+  const { engine, requests, pending } = deferredEngine();
+  const { press, caption, snapshot } = session({ engine, requests });
+  await caption('Hello.');
+  const first = press();
+  const moved = caption('Next.');
+  pending[0].reject(new EngineError('network', '连不上服务商，请检查网络和根地址。'));
+  await first;
+  assert.equal(snapshot().on, true);
+  assert.equal(snapshot().notice, null);
+  pending[1].resolve(['下一句']);
+  assert.equal((await moved).translation, '下一句');
+  const again = caption('Hello.');
+  assert.deepEqual(requests.map((request) => request.texts[0]), ['Hello.', 'Next.', 'Hello.']);
+  pending[2].resolve(['你好']);
+  assert.equal((await again).translation, '你好');
+  assert.equal(snapshot().notice, null);
+});
+
+test('失败原因留到再点开、暂停、换视频或离开', async () => {
+  const failing = {
+    async translate() {
+      throw new EngineError('rate-limited', '请求太频繁，服务商暂时限流，请稍后再试。');
+    },
+  };
+  const { press, caption, applySettings, navigate, leave, settings } = session({ engine: failing, requests: [] });
+  await caption('Hello.');
+  const failed = await press();
+  assert.match(failed.notice, /频繁/);
+  settings.pausedHosts = ['www.youtube.com'];
+  assert.equal(applySettings().notice, PAUSED_NOTICE);
+  settings.pausedHosts = [];
+  applySettings();
+
+  const again = session({ engine: failing, requests: [] });
+  await again.caption('Hello.');
+  await again.press();
+  again.navigate('https://www.youtube.com/watch?v=other');
+  assert.equal(again.snapshot().notice, null);
+  assert.equal(again.snapshot().on, false);
+
+  const left = session({ engine: failing, requests: [] });
+  await left.caption('Hello.');
+  await left.press();
+  assert.equal(left.leave().notice, null);
+  assert.equal(left.snapshot().on, false);
+});
+
+test('还没填写密钥时一点就提示，不请求，也不等字幕', async () => {
+  const { press, requests } = session({ settings: { apiKey: `  ${KEY}  `, hasKey: false } });
+  const view = await press();
+  assert.equal(view.on, false);
+  assert.equal(view.translation, null);
+  assert.equal(view.notice, '还没有填写密钥，请先在设置里填写密钥。');
+  assert.equal(requests.length, 0);
+  assert.equal(view.notice.includes(KEY), false);
+});
+
+test('密钥要等第一次送出字幕句才知道无效', async () => {
+  const requests = [];
+  const { press, caption } = session({
+    engine: {
+      async translate(texts, targetLanguage) {
+        requests.push({ texts, targetLanguage });
+        throw new EngineError('invalid-key', '密钥无效，请检查后重新填写。');
+      },
+    },
+    requests,
+  });
+  const waiting = await press();
+  assert.equal(waiting.on, true);
+  assert.equal(waiting.notice, null);
+  assert.equal(requests.length, 0);
+  const failed = await caption('Hello.');
+  assert.equal(failed.on, false);
+  assert.equal(failed.translation, null);
+  assert.equal(failed.notice, '密钥无效，请检查后重新填写。');
+  assert.equal(requests.length, 1);
+  assert.equal(failed.notice.includes(KEY), false);
+});
+
+test('频率限制、超时、断网、条数对不上用引擎里已有的那一句', async () => {
+  const cases = [
+    ['请求太频繁，服务商暂时限流，请稍后再试。', () => { throw new EngineError('rate-limited', '请求太频繁，服务商暂时限流，请稍后再试。'); }],
+    ['服务商太久没有回复，请求已超时，请稍后再试。', () => { throw new EngineError('timeout', '服务商太久没有回复，请求已超时，请稍后再试。'); }],
+    ['连不上服务商，请检查网络和根地址。', () => { throw new EngineError('network', '连不上服务商，请检查网络和根地址。'); }],
+    [countMismatchError().message, () => ['多出来的一条', '又一条']],
+  ];
+  for (const [message, respond] of cases) {
+    const requests = [];
+    const { press, caption } = session({
+      engine: {
+        async translate(texts, targetLanguage) {
+          requests.push({ texts, targetLanguage });
+          const result = respond();
+          if (result instanceof Promise) return result;
+          return result;
+        },
+      },
+      requests,
+    });
+    await caption('Hello.');
+    const view = await press();
+    assert.equal(view.notice, message);
+    assert.equal(view.translation, null);
+    assert.equal(view.on, false);
+    assert.equal(requests.length, 1);
+    await caption('Later.');
+    assert.equal(requests.length, 1);
+  }
+});
+
+test('引擎以外的异常不被吞掉', async () => {
+  const { press, caption } = session({
+    engine: {
+      async translate() {
+        throw new Error('boom');
+      },
+    },
+  });
+  await caption('Hello.');
+  await assert.rejects(press(), /boom/);
+});
+
+test('已经暂停时点开关立刻提示，不请求，也不等字幕', async () => {
+  const { press, requests } = session({ settings: { pausedHosts: ['www.youtube.com'] } });
+  const view = await press();
+  assert.equal(view.on, false);
+  assert.equal(view.translation, null);
+  assert.equal(view.notice, PAUSED_NOTICE);
+  assert.equal(requests.length, 0);
+  assert.equal(view.notice.includes(KEY), false);
 });
 
 test('交给页面的设置事实没有密钥本身', () => {

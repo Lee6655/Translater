@@ -137,6 +137,7 @@ async function sync() {
     lastCaption = undefined;
   }
   session.navigate(urlAtStart);
+  session.applySettings();
   const current = document.querySelector('#movie_player');
   bind(current);
   if (!current) {
@@ -181,9 +182,10 @@ async function refreshFacts() {
 }
 
 await refreshFacts();
+session.applySettings();
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
-  refreshFacts().then(() => paint(session.snapshot()));
+  refreshFacts().then(() => paint(session.applySettings()));
 });
 document.addEventListener('yt-navigate-finish', schedule);
 addEventListener('popstate', schedule);
