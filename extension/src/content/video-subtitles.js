@@ -189,6 +189,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 document.addEventListener('yt-navigate-finish', schedule);
 addEventListener('popstate', schedule);
+addEventListener('pagehide', () => {
+  lastCaption = undefined;
+  session.leave();
+});
+addEventListener('pageshow', schedule);
 new MutationObserver(() => {
   if (document.querySelector('#movie_player') !== player) schedule();
 }).observe(document.documentElement, { childList: true, subtree: true });

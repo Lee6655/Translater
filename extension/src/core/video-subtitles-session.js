@@ -202,8 +202,11 @@ export function createVideoSubtitlesSession({
   }
 
   async function caption(text) {
+    // 还是画面上这一句时不另发。改了目标语言、根地址或模型名，也要等这句消失。
+    const sameLine = normalizeCaption(text) === normalizeCaption(currentRaw);
     currentRaw = text;
     if (!on || !showSwitch()) return snapshot();
+    if (sameLine) return snapshot();
     await translateCurrent();
     return snapshot();
   }

@@ -535,6 +535,104 @@ test('引擎以外的异常不被吞掉', async () => {
   await assert.rejects(press(), /boom/);
 });
 
+test('换视频、刷新或离开会关掉并清空记忆，晚到的结果不进新的一支', async () => {
+  const { engine, requests, pending } = deferredEngine();
+  const page = 'https://www.youtube.com/watch?v=aaa';
+  const { press, caption, navigate, leave, snapshot } = session({ engine, requests, pageUrl: page });
+  await caption('Hello.');
+  const first = press();
+  navigate('https://www.youtube.com/watch?v=bbb');
+  assert.equal(snapshot().on, false);
+  assert.equal(snapshot().translation, null);
+  pending[0].resolve(['你好']);
+  await first;
+  await caption('Hello.');
+  const opened = press();
+  assert.equal(requests.length, 2);
+  pending[1].resolve(['新的你好']);
+  assert.equal((await opened).translation, '新的你好');
+
+  const stayed = session({ pageUrl: page });
+  await stayed.caption('Hello.');
+  await stayed.press();
+  stayed.navigate(`${page}&t=12s`);
+  stayed.navigate(`${page}&t=12s&list=PLxxxx`);
+  assert.equal(stayed.snapshot().on, true);
+  await stayed.caption('Next.');
+  await stayed.caption('Hello.');
+  assert.equal(stayed.requests.length, 2);
+
+  const gone = session({ pageUrl: page });
+  await gone.caption('Hello.');
+  await gone.press();
+  gone.leave();
+  await gone.caption('Hello.');
+  await gone.press();
+  assert.equal(gone.requests.length, 2);
+  assert.equal(gone.snapshot().translation, '译:Hello.');
+});
+
+test('句子换了之后，旧请求的成功记在旧句下，不贴到新的一句上', async () => {
+  const { engine, requests, pending } = deferredEngine();
+  const { press, caption, snapshot } = session({ engine, requests });
+  await caption('Hello.');
+  const first = press();
+  const moved = caption('Next.');
+  pending[0].resolve(['你好']);
+  await first;
+  assert.equal(snapshot().translation, null);
+  pending[1].resolve(['下一句']);
+  assert.equal((await moved).translation, '下一句');
+  const back = await caption('Hello.');
+  assert.equal(back.translation, '你好');
+  assert.equal(requests.length, 2);
+});
+
+test('主视频字幕消失时收起译文但保持开着，字幕回来后继续译', async () => {
+  const { press, caption, requests, snapshot } = session();
+  await caption('Hello.');
+  await press();
+  const hidden = await caption(null);
+  assert.equal(hidden.on, true);
+  assert.equal(hidden.translation, null);
+  assert.equal(hidden.notice, null);
+  assert.equal(requests.length, 1);
+  const next = await caption('Next line.');
+  assert.equal(next.on, true);
+  assert.equal(next.translation, '译:Next line.');
+  assert.equal(requests.length, 2);
+  assert.equal(snapshot().on, true);
+});
+
+test('改设置后，当前这句的译文留到这句消失，新句子才用新的', async () => {
+  const { press, caption, requests, settings } = session();
+  await caption('Hello.');
+  const shown = await press();
+  assert.equal(shown.translation, '译:Hello.');
+  settings.webTargetLanguage = 'ja';
+  settings.baseUrl = 'https://api.example.com/v1';
+  settings.model = 'other-model';
+  const still = await caption('Hello.');
+  assert.equal(still.translation, '译:Hello.');
+  assert.equal(requests.length, 1);
+  const next = await caption('Next line.');
+  assert.equal(next.translation, '译:Next line.');
+  assert.equal(requests.at(-1).targetLanguage, 'ja');
+  const back = await caption('Hello.');
+  assert.equal(back.translation, '译:Hello.');
+  assert.equal(requests.length, 3);
+  assert.equal(requests.at(-1).targetLanguage, 'ja');
+});
+
+test('换了字幕轨道，新的文字按新的一句来译', async () => {
+  const { press, caption, requests } = session();
+  await caption('Hello.');
+  await press();
+  const next = await caption('Bonjour.');
+  assert.equal(next.translation, '译:Bonjour.');
+  assert.deepEqual(requests.map((request) => request.texts[0]), ['Hello.', 'Bonjour.']);
+});
+
 test('已经暂停时点开关立刻提示，不请求，也不等字幕', async () => {
   const { press, requests } = session({ settings: { pausedHosts: ['www.youtube.com'] } });
   const view = await press();
