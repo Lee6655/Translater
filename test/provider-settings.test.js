@@ -125,6 +125,18 @@ test('设置页先选服务商，三家只露密钥和申请链接，自定义�
   assert.match(html, /选一家服务商，填写密钥/);
 });
 
+test('视频字幕字号默认 36，空的和非法回到 36', () => {
+  assert.equal(normalizeSettings({}).videoSubtitleFontSize, 36);
+  assert.equal(normalizeSettings({ videoSubtitleFontSize: '' }).videoSubtitleFontSize, 36);
+  assert.equal(normalizeSettings({ videoSubtitleFontSize: '  ' }).videoSubtitleFontSize, 36);
+  assert.equal(normalizeSettings({ videoSubtitleFontSize: 'nope' }).videoSubtitleFontSize, 36);
+  assert.equal(normalizeSettings({ videoSubtitleFontSize: 12 }).videoSubtitleFontSize, 36);
+  assert.equal(normalizeSettings({ videoSubtitleFontSize: 200 }).videoSubtitleFontSize, 36);
+  assert.equal(normalizeSettings({ videoSubtitleFontSize: 36.5 }).videoSubtitleFontSize, 36);
+  assert.equal(normalizeSettings({ videoSubtitleFontSize: '48' }).videoSubtitleFontSize, 48);
+  assert.equal(normalizeSettings({ videoSubtitleFontSize: 64 }).videoSubtitleFontSize, 64);
+});
+
 test('自定义里改过的根地址和模型名会留下', () => {
   const custom = writeProviderForm(normalizeSettings({ provider: 'custom' }), {
     provider: 'custom',

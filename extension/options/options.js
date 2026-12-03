@@ -1,6 +1,6 @@
 import { LANGUAGES } from '../src/core/languages.js';
 import { LATER_CAPABILITIES } from '../src/core/paywall.js';
-import { persistableSettings, providerForm, writeProviderForm } from '../src/core/settings.js';
+import { persistableSettings, providerForm, videoSubtitleFontSize, writeProviderForm } from '../src/core/settings.js';
 import { WORD_CARDS } from '../src/core/word-card.js';
 import { loadSettings, saveSettings } from '../src/storage.js';
 
@@ -81,6 +81,14 @@ async function main() {
       await saveSettings({ [id]: field(id).value });
     });
   }
+  const fontSize = field('videoSubtitleFontSize');
+  fontSize.value = settings.videoSubtitleFontSize;
+  fontSize.addEventListener('change', async () => {
+    const next = videoSubtitleFontSize(fontSize.value);
+    fontSize.value = next;
+    await commitProvider();
+    await saveSettings({ videoSubtitleFontSize: next });
+  });
   for (const id of CHECKBOXES) {
     field(id).checked = settings[id];
     field(id).addEventListener('change', async () => {

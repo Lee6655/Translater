@@ -22,6 +22,10 @@ export function countMismatchError() {
   return new EngineError('count-mismatch', '服务商返回的译文条数与原文对不上，没有采用这次的译文。');
 }
 
+export function noReplyError() {
+  return new EngineError('no-reply', '扩展后台没有回应，请在扩展管理页重新加载扩展并刷新本页后再试。');
+}
+
 function systemPrompt(targetLanguage) {
   const name = languageByCode(targetLanguage).englishName;
   return [

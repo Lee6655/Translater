@@ -75,6 +75,11 @@
     <section>
       <h2>视频字幕</h2>
       <p class="hint">视频字幕的开关在 YouTube 播放器上，默认关着。换一支视频、刷新或离开页面后会关掉。</p>
+      <label>
+        视频字幕的字号
+        <input id="videoSubtitleFontSize" type="number" min="24" max="96" step="1" />
+      </label>
+      <p class="hint">上面的译文用这个字号（像素），下面的原文是它的 0.8 倍。默认 36。空的或不在 24 到 96 之间就回到 36。改完不会重新翻译；正在显示的这句也会换成新字号。</p>
     </section>
 
     <section>

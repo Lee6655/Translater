@@ -30,6 +30,20 @@ export const PROVIDERS = Object.freeze([
 const PRESETS = new Map(PROVIDERS.filter((provider) => provider.baseUrl).map((provider) => [provider.id, provider]));
 const KNOWN_PROVIDERS = new Set(PROVIDERS.map((provider) => provider.id));
 
+export const DEFAULT_VIDEO_SUBTITLE_FONT_SIZE = 36;
+const VIDEO_SUBTITLE_FONT_SIZE_MIN = 24;
+const VIDEO_SUBTITLE_FONT_SIZE_MAX = 96;
+
+// 译文的像素字号。空的、不是整数、或超出 24–96，都回到 36。
+export function videoSubtitleFontSize(value) {
+  const raw = typeof value === 'string' ? value.trim() : value;
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isInteger(n) || n < VIDEO_SUBTITLE_FONT_SIZE_MIN || n > VIDEO_SUBTITLE_FONT_SIZE_MAX) {
+    return DEFAULT_VIDEO_SUBTITLE_FONT_SIZE;
+  }
+  return n;
+}
+
 export const DEFAULT_SETTINGS = Object.freeze({
   provider: 'deepseek',
   apiKeys: Object.freeze({ deepseek: '', minimax: '', kimi: '', custom: '' }),
@@ -45,6 +59,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   selectionTranslate: true,
   wordCard: DEFAULT_WORD_CARD,
   pausedHosts: Object.freeze([]),
+  videoSubtitleFontSize: DEFAULT_VIDEO_SUBTITLE_FONT_SIZE,
 });
 
 function hostname(baseUrl) {
@@ -106,6 +121,7 @@ export function normalizeSettings(stored = {}) {
     ...resolveEndpoint(provider, apiKeys, customBaseUrl, customModel),
   };
   settings.wordCard = wordCardId(settings.wordCard);
+  settings.videoSubtitleFontSize = videoSubtitleFontSize(settings.videoSubtitleFontSize);
   return settings;
 }
 

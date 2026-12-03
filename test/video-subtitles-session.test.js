@@ -474,6 +474,17 @@ test('还没填写密钥时一点就提示，不请求，也不等字幕', async
   assert.equal(view.notice.includes(KEY), false);
 });
 
+// 刷新后的页面已是新内容脚本，正在跑的旧后台不认识设置事实这条消息，交回 undefined。
+test('后台没交回设置事实时一点就提示后台没有回应，不说没填密钥，不请求', async () => {
+  const { press, caption, requests } = session({ settings: { hasKey: null } });
+  await caption('Hello.');
+  const view = await press();
+  assert.equal(view.on, false);
+  assert.equal(view.translation, null);
+  assert.equal(view.notice, '扩展后台没有回应，请在扩展管理页重新加载扩展并刷新本页后再试。');
+  assert.equal(requests.length, 0);
+});
+
 test('密钥要等第一次送出字幕句才知道无效', async () => {
   const requests = [];
   const { press, caption } = session({
@@ -664,12 +675,22 @@ test('交给页面的设置事实没有密钥本身', () => {
   assert.equal(facts.baseUrl, 'https://api.example.com/v1');
   assert.equal(facts.model, 'demo');
   assert.deepEqual(facts.pausedHosts, ['www.youtube.com']);
+  assert.equal(facts.videoSubtitleFontSize, 36);
   assert.equal(videoSubtitleFacts({ ...DEFAULT_SETTINGS, apiKey: '   ' }).hasKey, false);
+  const sized = videoSubtitleFacts({ ...DEFAULT_SETTINGS, apiKey: KEY, videoSubtitleFontSize: '48' });
+  assert.equal(sized.videoSubtitleFontSize, 48);
+  assert.equal(Object.hasOwn(sized, 'apiKey'), false);
+  assert.equal(JSON.stringify(sized).includes(KEY), false);
+  assert.equal(videoSubtitleFacts({ ...DEFAULT_SETTINGS, videoSubtitleFontSize: 'nope' }).videoSubtitleFontSize, 36);
 });
 
 test('设置页说明开关在播放器上且默认关，没有总开关，没有源语言，以后里没有购买', () => {
   const html = readFileSync(join(root, 'extension/options/options.html'), 'utf8');
   assert.match(html, /视频字幕的开关在 YouTube 播放器上，默认关着。换一支视频、刷新或离开页面后会关掉。/);
+  assert.match(html, /id="videoSubtitleFontSize"/);
   assert.doesNotMatch(html, /id="videoSubtitles"|视频字幕的目标语言|视频字幕的源语言|总是开启/);
   assert.doesNotMatch(html, /购买/);
+  const js = readFileSync(join(root, 'extension/options/options.js'), 'utf8');
+  assert.match(js, /videoSubtitleFontSize/);
+  assert.match(js, /saveSettings\(\{ videoSubtitleFontSize:/);
 });

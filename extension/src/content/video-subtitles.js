@@ -1,5 +1,5 @@
 import { createVideoSubtitlesSession, watchVideoId } from '../core/video-subtitles-session.js';
-import { DEFAULT_SETTINGS } from '../core/settings.js';
+import { DEFAULT_SETTINGS, videoSubtitleFontSize } from '../core/settings.js';
 import { createEngineProxy } from './engine-proxy.js';
 
 const SWITCH_TAG = 'duizhao-video-subtitles';
@@ -10,7 +10,8 @@ const settings = {
   baseUrl: DEFAULT_SETTINGS.baseUrl,
   model: DEFAULT_SETTINGS.model,
   pausedHosts: [],
-  hasKey: false,
+  hasKey: null,
+  videoSubtitleFontSize: DEFAULT_SETTINGS.videoSubtitleFontSize,
 };
 
 const session = createVideoSubtitlesSession({
@@ -47,7 +48,8 @@ function detectLiveOrPremiere(current) {
 }
 
 // 只读主视频已经画出来的字幕。广告期间播放器带 ad-showing，广告上的字不送进会话。
-// 两行视觉字幕用换行连成一句；译文节点不在这些行里，不会被当成原文。
+// 两行视觉字幕用换行连成一句。文字层被 display:none 藏起时，文字还在，仍从这里读。
+// 我们画的译文和原文不在这些行里，不会被当成播放器字幕。
 function captionWindow(current) {
   return current.querySelector('.ytp-caption-window-container .caption-window');
 }
@@ -61,6 +63,17 @@ function readCaption(current) {
     .map((line) => line.textContent.replace(/\s+/g, ' ').trim())
     .filter(Boolean);
   return parts.join('\n') || null;
+}
+
+function part(line, className, text) {
+  let node = line.querySelector(`.${className}`);
+  if (!node) {
+    node = document.createElement('span');
+    node.className = className;
+    line.append(node);
+  }
+  if (node.textContent !== text) node.textContent = text;
+  return node;
 }
 
 function paint(view) {
@@ -97,17 +110,20 @@ function paint(view) {
   note.hidden = notice === '';
 
   const existing = current.querySelector(LINE_TAG);
-  if (!view.translation) {
-    existing?.remove();
-    return;
-  }
   const win = captionWindow(current);
-  if (!win) {
+  const sourceText = win ? readCaption(current) : null;
+  if (!view.translation || !win || !sourceText) {
     existing?.remove();
     return;
   }
   const line = existing ?? document.createElement(LINE_TAG);
-  if (line.textContent !== view.translation) line.textContent = view.translation;
+  const size = `${videoSubtitleFontSize(settings.videoSubtitleFontSize)}px`;
+  if (line.style.getPropertyValue('--duizhao-subtitle-size') !== size) {
+    line.style.setProperty('--duizhao-subtitle-size', size);
+  }
+  const translation = part(line, 'duizhao-subtitle-translation', view.translation);
+  const original = part(line, 'duizhao-subtitle-source', sourceText);
+  if (translation.nextElementSibling !== original) line.append(translation, original);
   if (line.parentElement !== win) win.append(line);
 }
 
@@ -149,7 +165,7 @@ async function sync() {
   }
   lastCaption = text;
   const pending = session.caption(text);
-  // 换句时会话已经拿掉上一句的译文。先画掉，免得旧译文贴在新句子下面等到请求回来。
+  // 换句时会话已经拿掉上一句的译文。先画掉，免得旧的两行留在新句子上等到请求回来。
   paint(session.snapshot());
   const view = await pending;
   if (location.href !== urlAtStart) return;
@@ -179,6 +195,7 @@ async function refreshFacts() {
   settings.model = reply.model;
   settings.pausedHosts = reply.pausedHosts ?? [];
   settings.hasKey = reply.hasKey;
+  settings.videoSubtitleFontSize = videoSubtitleFontSize(reply.videoSubtitleFontSize);
 }
 
 await refreshFacts();

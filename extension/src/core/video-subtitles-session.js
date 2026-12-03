@@ -1,6 +1,7 @@
-import { EngineError, countMismatchError } from './engine.js';
+import { EngineError, countMismatchError, noReplyError } from './engine.js';
 import { PAUSED_NOTICE, isPausedAt } from './pause.js';
 import { isAllowed } from './paywall.js';
+import { videoSubtitleFontSize } from './settings.js';
 
 const NOT_ALLOWED = '视频字幕暂未开放。';
 const LIVE_NOTICE = '这支正在直播或首播，这一期不做视频字幕。';
@@ -42,6 +43,7 @@ export function videoSubtitleFacts(settings) {
     baseUrl: settings.baseUrl,
     model: settings.model,
     pausedHosts: settings.pausedHosts ?? [],
+    videoSubtitleFontSize: videoSubtitleFontSize(settings.videoSubtitleFontSize),
   };
 }
 
@@ -76,9 +78,11 @@ export function createVideoSubtitlesSession({
     memory.clear();
   }
 
-  function keyFilled() {
-    if (typeof settings.hasKey === 'boolean') return settings.hasKey;
-    return Boolean(settings.apiKey?.trim());
+  // hasKey 为 null：后台没交回设置事实，不知道填没填，不能说成没填。
+  function keyNotice() {
+    if (settings.hasKey === null) return noReplyError().message;
+    const filled = typeof settings.hasKey === 'boolean' ? settings.hasKey : Boolean(settings.apiKey?.trim());
+    return filled ? null : MISSING_KEY;
   }
 
   function clearShownIfDifferent(text) {
@@ -144,8 +148,9 @@ export function createVideoSubtitlesSession({
       clearShownIfDifferent(text);
       return;
     }
-    if (!keyFilled()) {
-      failCurrent(MISSING_KEY, text);
+    const keyProblem = keyNotice();
+    if (keyProblem) {
+      failCurrent(keyProblem, text);
       return;
     }
     // 句子已经换了就先拿掉上一句的译文，避免贴到新的一句上。这一句本来就显示着译文时先留着。
@@ -180,8 +185,9 @@ export function createVideoSubtitlesSession({
       stop(PAUSED_NOTICE);
       return snapshot();
     }
-    if (!keyFilled()) {
-      stop(MISSING_KEY);
+    const keyProblem = keyNotice();
+    if (keyProblem) {
+      stop(keyProblem);
       return snapshot();
     }
     if (live) {

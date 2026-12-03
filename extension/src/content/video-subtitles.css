@@ -47,18 +47,45 @@ duizhao-bilingual-subtitle {
   pointer-events: auto !important;
 }
 
-/* 译文贴在原文字幕那一块里，字幕窗口被挪走时一起走。浅色字加暗边，没有背景，也没有左侧色条。 */
+/* 有译文时两行都画在字幕窗口里，窗口被挪走时一起走。译文用设置里的像素，原文是 0.8 倍。浅色字加暗边，没有背景，也没有左侧色条。 */
 duizhao-bilingual-subtitle {
+  --duizhao-subtitle-size: 36px;
   display: block !important;
-  margin: 0.15em 0 0 !important;
+  margin: 0 !important;
   padding: 0 !important;
   border: 0 !important;
   background: none !important;
-  font-size: 0.85em !important;
   line-height: 1.35 !important;
+  text-align: center !important;
   color: #f2f2f2 !important;
   text-shadow:
     0 0 2px #000,
     0 0 4px #000,
     0 1px 2px #000 !important;
+}
+
+duizhao-bilingual-subtitle .duizhao-subtitle-translation {
+  display: block !important;
+  font-size: var(--duizhao-subtitle-size) !important;
+}
+
+duizhao-bilingual-subtitle .duizhao-subtitle-source {
+  display: block !important;
+  margin-top: 0.12em !important;
+  font-size: calc(var(--duizhao-subtitle-size) * 0.8) !important;
+  white-space: pre-line !important;
+}
+
+/* 有译文时清掉字幕窗口的黑底，并拿掉播放器自己的文字层。窗口本身不藏，readCaption 仍读得到文字。 */
+#movie_player .ytp-caption-window-container .caption-window:has(duizhao-bilingual-subtitle) {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+#movie_player .ytp-caption-window-container .caption-window:has(duizhao-bilingual-subtitle) .captions-text,
+#movie_player .ytp-caption-window-container .caption-window:has(duizhao-bilingual-subtitle) .caption-visual-line,
+#movie_player .ytp-caption-window-container .caption-window:has(duizhao-bilingual-subtitle) .ytp-caption-segment {
+  display: none !important;
 }
