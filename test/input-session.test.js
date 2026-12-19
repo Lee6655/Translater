@@ -5,7 +5,7 @@ import { createTripleSpace, isInputShortcut, translateInput } from '../extension
 import { createEngine } from '../extension/src/core/engine.js';
 import { DEFAULT_SETTINGS } from '../extension/src/core/settings.js';
 
-const KEY = 'sk-0123456789abcdef0123456789abcdef';
+const KEY = 'test-fake-api-key';
 
 function replyWith(...translations) {
   return Response.json({ choices: [{ message: { role: 'assistant', content: JSON.stringify(translations) } }] });

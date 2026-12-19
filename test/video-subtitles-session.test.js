@@ -12,7 +12,7 @@ import { PAUSED_NOTICE } from '../extension/src/core/pause.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-const KEY = 'sk-0123456789abcdef0123456789abcdef';
+const KEY = 'test-fake-api-key';
 const WATCH = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 
 function fakeEngine(translate = (text) => `译:${text}`) {

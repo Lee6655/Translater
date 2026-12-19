@@ -10,7 +10,7 @@ import {
   wordTranslationText,
 } from '../extension/src/core/word-card.js';
 
-const KEY = 'sk-0123456789abcdef0123456789abcdef';
+const KEY = 'test-fake-api-key';
 
 const bank = {
   concise: '河岸',

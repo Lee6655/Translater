@@ -127,7 +127,7 @@ test('另一个主机被暂停时，输入框翻译照常进行', async () => {
 });
 
 test('暂停不动密钥：取消暂停后，同一页不用刷新就用原来的密钥照常请求', async () => {
-  const key = 'sk-0123456789abcdef0123456789abcdef';
+  const key = 'test-fake-api-key';
   const requests = [];
   const fetch = async (url, init) => {
     requests.push(init.headers.Authorization);

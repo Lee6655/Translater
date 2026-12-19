@@ -5,7 +5,7 @@ import { createEngine, EngineError } from '../extension/src/core/engine.js';
 import { createSelectionSession } from '../extension/src/core/selection-session.js';
 import { DEFAULT_SETTINGS } from '../extension/src/core/settings.js';
 
-const KEY = 'sk-0123456789abcdef0123456789abcdef';
+const KEY = 'test-fake-api-key';
 const PAGE = 'https://www.example.com/article';
 
 function fakeEngine(translate = (text) => `译:${text}`) {

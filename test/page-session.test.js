@@ -184,7 +184,7 @@ test('没填密钥时不发出请求，页面不改，并提示去填写密钥',
 });
 
 test('请求超时时停住并提示超时，不自动重试；已译的块留下，失败的块不插入', async () => {
-  const key = 'sk-0123456789abcdef0123456789abcdef';
+  const key = 'test-fake-api-key';
   let stalled = false;
   const requests = [];
   const fetch = async (url, init) => {

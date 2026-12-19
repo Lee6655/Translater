@@ -5,7 +5,7 @@ import { testConnection } from '../extension/src/core/session.js';
 import { createEngine } from '../extension/src/core/engine.js';
 import { DEFAULT_SETTINGS } from '../extension/src/core/settings.js';
 
-const KEY = 'sk-0123456789abcdef0123456789abcdef';
+const KEY = 'test-fake-api-key';
 
 function fakeFetch(respond = () => replyWith('你好')) {
   const requests = [];
